@@ -16,7 +16,7 @@ So every server needs the user-level install plus `--enable-dev` in each dev pro
    - **A — already migrated, dev** (table below): `git pull` on `main` (check branch and unpushed commits first), then `install.sh --enable-dev <dir> --lang …` with the flags from the table, after a `--dry-run`. No CLAUDE.md analysis.
    - **B — already migrated, non-dev** (table below): `git pull` only, no install.
    - **C — not migrated yet** (exists only on that server or not listed): full procedure from `docs/HANDOFF-2026-11-25-migration.md` (inspect, dev or not, CLAUDE.md analysis and trim, approval).
-3. For every project in A, B and C: inspect `.claude/settings.local.json` (secrets: report location and kind only, never values) and check whether `.claude/` is tracked by mistake. Propose removal or pruning; act on approval.
+3. For every project in A, B and C: inspect `.claude/settings.local.json` (secrets: report location and kind only, never values) and check whether `.claude/` is tracked by mistake. Also check that no project `.claude/settings.json` or `.claude/settings.local.json` sets `idleCompaction` or `autoCompactEnabled`: a project value overrides the user-level `idleCompaction: false` that `install.sh` enforces. Propose removal or pruning; act on approval.
 4. Record the server on #14 as a comment: host, date, user-level install result, projects per group with their `--lang`, non-dev projects left without the dev profile by choice.
 5. Close #14 only after the last server.
 

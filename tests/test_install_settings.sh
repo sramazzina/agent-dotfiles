@@ -8,7 +8,7 @@ test_settings_created_when_absent() {
   S="$HOME/.claude/settings.json"
   [ -f "$S" ] || fail "settings not created"
   assert_file_mode "$S" 600
-  assert_eq "true" "$(jq --slurpfile f "$FRAG" '(.statusLine == $f[0].enforce.statusLine) and (.hooks == $f[0].enforce.hooks) and (.model == $f[0].seed.model) and (.effortLevel == $f[0].seed.effortLevel) and (.env.CLAUDE_CODE_SUBAGENT_MODEL == "sonnet")' "$S")" "enforce+seed"
+  assert_eq "true" "$(jq --slurpfile f "$FRAG" '(.statusLine == $f[0].enforce.statusLine) and (.hooks == $f[0].enforce.hooks) and (.model == $f[0].seed.model) and (.effortLevel == $f[0].seed.effortLevel) and (.env.CLAUDE_CODE_SUBAGENT_MODEL == "sonnet") and (.idleCompaction == false)' "$S")" "enforce+seed"
   assert_contains "$OUT" "changed: settings.hooks" "changed"
   assert_contains "$OUT" "seeded: settings.model" "seeded"
 }
@@ -20,6 +20,15 @@ test_settings_preserves_unknown_keys() {
   run_install
   S="$HOME/.claude/settings.json"
   assert_eq "true" "$(jq '.autoMode.x == 1 and .permissions.allow == ["Bash(ls:*)"] and .env.FOO == "bar" and .enabledPlugins["other@x"] == true and .permissions.defaultMode == "auto" and .env.CLAUDE_CODE_SUBAGENT_MODEL == "sonnet" and .enabledPlugins["superpowers@superpowers-marketplace"] == true' "$S")" "preserved"
+}
+
+test_settings_idle_compaction_enforced() {
+  setup_home
+  mkdir -p "$HOME/.claude"
+  echo '{"idleCompaction":true}' > "$HOME/.claude/settings.json"
+  run_install
+  assert_eq "true" "$(jq '.idleCompaction == false' "$HOME/.claude/settings.json")" "idleCompaction"
+  assert_contains "$OUT" "changed: settings.idleCompaction" "changed"
 }
 
 test_settings_seed_not_overwritten() {

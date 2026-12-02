@@ -91,6 +91,7 @@
       "padding": 0,
       "refreshInterval": 10
     },
+    "idleCompaction": false,
     "enabledPlugins": {
       "superpowers@superpowers-marketplace": true,
       "playwright@claude-plugins-official": true
