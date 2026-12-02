@@ -27,6 +27,13 @@ Per project, one at a time, the user names it:
 | clickup-to-odoo | non-dev (Hop flow files) | none, by choice | CLAUDE.md trimmed; project keeps a temporary override: no issues, no branches, no PRs, commit on `main`. 29 local commits NOT pushed (user pushes). Odoo-write hook item recorded in its `docs/HANDOFF-2026-10-31.md` |
 | openmetadata-demo | non-dev (demo environment) | none, by choice | CLAUDE.md 66 → 12 with an explicit git workflow (environment changes via branch + PR; docs/runbooks/slides/handoff direct to `main` — inferred from history, user to confirm); pushed |
 
+## Session 2026-12-02 (layer changes, done on this machine)
+
+- **Final review on Opus** (`d2080d7`): `agents/claude/CLAUDE.md` now runs the final whole-branch review (e.g. the SDD final review) on an Opus reviewer subagent (`model: "opus"`) unless the user says otherwise for that review; no escalation question. Per-task reviews and scoped re-reviews stay on Sonnet. The memory note that held this as a standing approval was deleted.
+- **Idle compaction off** (`47ef3df`): `settings.fragment.json` enforces `"idleCompaction": false` (Claude Code ≥ 2.1.290; turns off only idle compaction, normal auto-compaction stays on — do not use `autoCompactEnabled: false` or `DISABLE_AUTO_COMPACT`, they turn off both). Test added in `tests/test_install_settings.sh` (107 pass). `install.sh` run on this machine: `changed: settings.idleCompaction`. Other servers get it with `git pull` + `install.sh`; `HANDOFF-2026-11-25-other-servers.md` step 3 now also checks that no project settings file sets `idleCompaction` or `autoCompactEnabled` (none does under `~/work` on this machine).
+- **Cleanup**: removed the stale Claude project folder `~/.claude/projects/-home-sramazzina-work-serasoft-claude-config` (7 old session transcripts and memory), the leftover directory `~/work/serasoft/claude-config` (only a `.claude/settings.local.json`), and an empty untracked `CLAUDE.md` in this repo. `~/.agent-dotfiles` is in sync with `main`.
+- Not done: the dev profile is not enabled for this repo (`install.sh --enable-dev <this repo> --lang bash`); offered, not requested.
+
 ## Open items (the user picks; do not start on your own)
 
 1. **#14 migration** — continue with the next project the user names.
@@ -38,3 +45,4 @@ Per project, one at a time, the user names it:
 7. **Language files**: add `languages/<lang>.md` only with the first real project in that language (no placeholders). Done for Bash (#31, PR #32, with serasoft-vscan).
 8. **Deferred minors** (unchanged from the previous handoff): guard `mvn -pl deploy verify` false ask; `docker -H x push` not caught; README `gh api` bullet lacks `--method`; push-policy and lang-import parked minors (dry run logs `created:` twice for `CLAUDE.local.md`).
 9. Interactive live check of `--lang` (verification item 11) still open.
+10. Issues opened after this handoff was first written: #33 (delegate worker phases to DeepSeek via opencode, deferred), #34 (local coding model on the DGX Spark, spike), #35 (Windows / Git Bash support in `install.sh`, deferred).
