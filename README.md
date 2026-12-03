@@ -112,6 +112,7 @@ Push policy (spec `docs/superpowers/specs/2026-11-24-push-policy-design.md`):
 - Any other push to `main`, `master` or the remote `upstream` needs your explicit request in auto mode. In other modes it prompts.
 - A force push to `main` or `master`, and deleting them, are denied.
 - In auto mode the hook gives no decision for protected pushes. The auto-mode classifier decides, using the `soft_deny` entry in the fragment's `autoMode` block.
+- The fragment's `autoMode.allow` entry lets the classifier approve routine `gh` collaboration (create or edit PRs from a non-default branch, comment on PRs and issues, create or edit issues). `permissions.allow` alone does not override the classifier. Merging, closing or deleting, approving PRs, and protected pushes stay under the existing rules (`permissions.ask` for `gh pr merge`, the `soft_deny` push rule, the hook).
 - The fragment sets `classifyAllShell: true`. Project `allow` lists no longer skip the classifier in auto mode.
 
 The full policy is in section 4 of `docs/superpowers/specs/2026-11-24-irreversible-ops-guard-design.md`.

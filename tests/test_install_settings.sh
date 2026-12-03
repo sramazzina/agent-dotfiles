@@ -192,6 +192,18 @@ test_settings_automode_enforced() {
   assert_eq "true" "$(jq --arg t "$SOFT_DENY_PUSH" '.autoMode.soft_deny == ["$defaults", $t]' "$S")" "soft_deny text"
 }
 
+test_settings_automode_allow() {
+  setup_home
+  mkdir -p "$HOME/.claude"
+  echo '{"autoMode":{"allow":["$defaults","user allow"]}}' > "$HOME/.claude/settings.json"
+  run_install
+  run_install
+  S="$HOME/.claude/settings.json"
+  assert_eq "true" "$(jq --slurpfile f "$FRAG" '.autoMode.allow == ["$defaults","user allow"] + ($f[0].enforce.autoMode.allow - ["$defaults"])' "$S")" "allow union"
+  assert_eq "1" "$(jq '[.autoMode.allow[] | select(. == "$defaults")] | length' "$S")" "allow defaults once"
+  assert_eq "true" "$(jq '.autoMode.allow | map(select(test("gh pr create"))) | length == 1' "$S")" "gh rule present"
+}
+
 test_settings_automode_union() {
   setup_home
   mkdir -p "$HOME/.claude"

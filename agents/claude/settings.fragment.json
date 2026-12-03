@@ -27,6 +27,10 @@
     },
     "autoMode": {
       "classifyAllShell": true,
+      "allow": [
+        "$defaults",
+        "Routine GitHub collaboration via the gh CLI is allowed when it serves the current task: creating or editing pull requests (gh pr create, gh pr edit) from a non-default branch, commenting on pull requests and issues (gh pr comment, gh pr review --comment, gh issue comment), and creating or editing issues (gh issue create, gh issue edit). This does not cover merging, closing or deleting pull requests, issues or repositories, approving pull requests, or pushing to main/master or the upstream remote; those stay under the existing rules."
+      ],
       "soft_deny": [
         "$defaults",
         "git push to the main or master branch, or to the remote named upstream, of any repository — unless the user explicitly asked for that push in this conversation. This includes pushes with --tags, --all or --mirror. Exception: a non-forced push to main or master on a remote other than upstream whose commits change only README.md, CLAUDE.md, CHANGELOG.md or docs/HANDOFF*.md is allowed without asking (the dev profile's direct-to-main exception)."
