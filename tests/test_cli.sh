@@ -1,4 +1,5 @@
 # CLI flag tests: --only, --check, --help. Sourced by tests/run.sh.
+source "$(dirname "${BASH_SOURCE[0]}")/lib_env.sh"
 
 test_only_invalid_value() {
   setup_home
@@ -18,6 +19,8 @@ test_enable_dev_rejects_only_and_check() {
 
 test_only_env_skips_agents() {
   setup_home
+  setup_env_shims
+  write_os_release ubuntu debian noble
   INSTALL_ALL=1 run_install --only env --dry-run
   assert_eq 0 "$RC" "exit code"
   [ ! -e "$HOME/.claude/CLAUDE.md" ] || fail "agents component ran"

@@ -62,7 +62,7 @@ main() {
     exit "$FAILED"
   fi
 
-  [ "$ONLY" = agents ] || env_main
+  [ "$ONLY" = agents ] || env_main || exit "$?"
   [ "$ONLY" = env ] || agents_main
   if [ "$CHECK" = 1 ]; then
     print_check_summary
