@@ -6,9 +6,68 @@ BACKUP_TS="${AGENT_DOTFILES_TS:-$(date +%Y%m%d-%H%M%S)}"
 BACKUP_DIR="$HOME/.agent-dotfiles-backups/$BACKUP_TS"
 BACKUP_READY=0
 
+CHECK_OK=0
+CHECK_MISSING=0
+CHECK_DRIFT=0
+CHECK_SKIPPED=0
+CHECK_PREV=""   # previous counted prefix, so "backed-up" + "linked" counts one item once
+
+# Print a status line and count it. Does not go through log, so it is never counted twice.
+report_status() {
+  local status="$1" item="$2" detail="${3:-}"
+  case "$status" in
+    ok) CHECK_OK=$((CHECK_OK + 1)) ;;
+    missing) CHECK_MISSING=$((CHECK_MISSING + 1)) ;;
+    drift) CHECK_DRIFT=$((CHECK_DRIFT + 1)) ;;
+    skipped) CHECK_SKIPPED=$((CHECK_SKIPPED + 1)) ;;
+    *) echo "report_status: bad status: $status" >&2; return 2 ;;
+  esac
+  if [ -n "$detail" ]; then
+    printf '%s: %s (%s)\n' "$status" "$item" "$detail"
+  else
+    printf '%s: %s\n' "$status" "$item"
+  fi
+}
+
+# Check mode only: count a log line by its prefix and set LOG_STATUS (ok|missing|drift|skipped).
+# LOG_STATUS stays empty for lines that are not counted (no status prefix, or second half of one item).
+count_log_line() {
+  local prefix="${1%%:*}" prev="$CHECK_PREV"
+  CHECK_PREV="$prefix"
+  LOG_STATUS=""
+  case "$prefix" in
+    unchanged|mcp-ok) LOG_STATUS=ok ;;
+    created|missing|seeded|mcp-added) LOG_STATUS=missing ;;
+    linked) [ "$prev" = backed-up ] || LOG_STATUS=missing ;;
+    changed|backed-up|drift|appended|stale) LOG_STATUS=drift ;;
+    skipped) LOG_STATUS=skipped ;;
+  esac
+  case "$LOG_STATUS" in
+    ok) CHECK_OK=$((CHECK_OK + 1)) ;;
+    missing) CHECK_MISSING=$((CHECK_MISSING + 1)) ;;
+    drift) CHECK_DRIFT=$((CHECK_DRIFT + 1)) ;;
+    skipped) CHECK_SKIPPED=$((CHECK_SKIPPED + 1)) ;;
+  esac
+}
+
+print_check_summary() {
+  echo "check: $CHECK_OK ok, $CHECK_MISSING missing, $CHECK_DRIFT drift, $CHECK_SKIPPED skipped"
+  if [ $((CHECK_MISSING + CHECK_DRIFT)) = 0 ] && [ "$FAILED" = 0 ]; then
+    echo "aligned"
+  else
+    echo "not aligned"
+  fi
+}
+
 log() {
   local prefix=""
-  [ "$DRY_RUN" = 1 ] && prefix="DRY-RUN "
+  if [ "$CHECK" = 1 ]; then
+    count_log_line "$*"
+    # Show the normalized status, e.g. "linked: x" becomes "missing: x".
+    [ -z "$LOG_STATUS" ] || set -- "$LOG_STATUS: ${*#*: }"
+  elif [ "$DRY_RUN" = 1 ]; then
+    prefix="DRY-RUN "
+  fi
   printf '%s%s\n' "$prefix" "$*"
 }
 

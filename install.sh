@@ -64,6 +64,10 @@ main() {
 
   [ "$ONLY" = agents ] || env_main
   [ "$ONLY" = env ] || agents_main
+  if [ "$CHECK" = 1 ]; then
+    print_check_summary
+    [ $((CHECK_MISSING + CHECK_DRIFT)) = 0 ] || FAILED=1
+  fi
   exit "$FAILED"
 }
 

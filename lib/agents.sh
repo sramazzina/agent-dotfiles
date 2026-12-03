@@ -5,7 +5,7 @@ check_prerequisites() {
   for tool in git jq claude gh serena serena-hooks uvx node npx; do
     if ! have "$tool"; then
       log "missing: $tool"
-      case "$tool" in jq|claude) FAILED=1 ;; esac
+      [ "$CHECK" = 1 ] || case "$tool" in jq|claude) FAILED=1 ;; esac
     fi
   done
   if [ "$DRY_RUN" = 1 ]; then
@@ -50,7 +50,7 @@ merge_settings() {
   local target="$HOME/.claude/settings.json" local_json merged tmp mode k
   if ! have jq; then
     log "skipped: settings (jq missing)"
-    FAILED=1
+    [ "$CHECK" = 1 ] || FAILED=1
     return 0
   fi
   # Write through a symlinked settings.json so the user's link survives.
@@ -133,7 +133,7 @@ register_mcp() {
   for tool in claude jq; do
     if ! have "$tool"; then
       log "skipped: mcp ($tool missing)"
-      FAILED=1
+      [ "$CHECK" = 1 ] || FAILED=1
       return 0
     fi
   done
