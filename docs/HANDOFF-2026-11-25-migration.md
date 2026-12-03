@@ -39,10 +39,34 @@ Per project, one at a time, the user names it:
 1. **#14 migration** — continue with the next project the user names.
 2. **#29** — company-wide changelog/versioning/release strategy for company projects (cardine, data-loader-v2). Hop plugins are out of scope (they follow upstream). Comment on #29 proposes "the CHANGELOG content decides the bump".
 3. **#30** — reduce emphasis (MANDATORY/NEVER/ALWAYS) in layers and project CLAUDE.md files; move never-bend rules to hooks/permissions.
-4. **Unification list** → issue + PR into `profiles/dev.md`: strict merge guard (`merged` literal answer); `git pull` of `main` at task start. Then trim cardine Rule 19.
+4. **Unification list** → issue + PR into `profiles/dev.md`: merge guard (superseded on 2026-12-03: cardine Rule 19 now accepts an explicit merge statement or `gh pr view` state `MERGED`, asks only when ambiguous — use that version, not the literal-`merged` one); `git pull` of `main` at task start. Then trim cardine Rule 19.
 5. **Permissions phase 2**: prune per-project `.claude/settings.local.json` (data-loader-v2 holds a hard-coded API key in a curl entry — security-relevant; hop-sqlserver-bulk-loader has one-off entries, a broad `Bash(git push *)` allow overlapping the push policy, old `mcp__plugin_serena_serena__*` names, stale `scheduled_tasks.lock`).
 6. **Close #14** at the end: comment with server, date, enabled projects, and the non-dev projects left without the dev profile by choice (clickup-to-odoo, openmetadata-demo).
 7. **Language files**: add `languages/<lang>.md` only with the first real project in that language (no placeholders). Done for Bash (#31, PR #32, with serasoft-vscan).
 8. **Deferred minors** (unchanged from the previous handoff): guard `mvn -pl deploy verify` false ask; `docker -H x push` not caught; README `gh api` bullet lacks `--method`; push-policy and lang-import parked minors (dry run logs `created:` twice for `CLAUDE.local.md`).
 9. Interactive live check of `--lang` (verification item 11) still open.
 10. Issues opened after this handoff was first written: #33 (delegate worker phases to DeepSeek via opencode, deferred), #34 (local coding model on the DGX Spark, spike), #35 (Windows / Git Bash support in `install.sh`, deferred).
+
+## Session 2026-12-03 (auto mode, voice, dotfiles merge design)
+
+- **`gh pr create` blocked in cardine**: cause verified from cardine transcripts — the auto-mode classifier (`[Destructive or Unwanted Actions]`), not the guard hook, not settings; `permissions.allow` does not override the classifier. Fix `13cd3be`: `autoMode.allow` = `"$defaults"` + a rule for routine gh collaboration (create/edit PRs from a non-default branch, comment on PRs/issues, create/edit issues; merge/close/delete/approve and protected pushes excluded). Installed on this machine. **Live check open**: the user reports on the next cardine PR.
+- **cardine Rule 19** (`7ad8a42` in cardine, pushed): merge confirmed by an explicit user statement or `gh pr view` state `MERGED`; the fixed question only when ambiguous; branch deletion only after a confirmed merge.
+- **Voice**: `2509fd1` enforced `language: italian` + `voice.enabled`; `215ddc3` stopped enforcing `voice` (Claude Code runs on the office server `sera01`, driven remotely from herdr-app; `/voice` records on the machine running Claude Code → ALSA `snd_func_concat` error there). `language: italian` stays enforced. `voice` key removed by hand from this machine's `~/.claude/settings.json`. The user dictates on the local Linux Mint PC with Handy (installed, works into herdr-app).
+- **README** `981f402`: model routing, voice dictation, full enforced-settings list. Tests: 109 pass. All commits pushed; `~/.agent-dotfiles` in sync with `main`.
+- Note: the classifier denied a `git push origin main` after "procedi con la correzione" (not an explicit push request) — the push-policy `soft_deny` working as designed.
+
+### Dotfiles merge (brainstorming in progress — no design doc yet, nothing built)
+
+Goal: one repo for the user's whole Linux work environment (PC and servers), merging the sibling repo `/home/sramazzina/work/sramazzina/mydotfiles` (public, 7 files, no installer) into this one. Decided by the user:
+- This repo is the base. Agentic config comes only from this repo; everything agent-related in mydotfiles (`.claude/CLAUDE.md`, `hop-dev/`) is discarded. Keep only `.zshrc` and the oh-my-zsh theme.
+- Same environment on PC and servers (zsh + Claude Code).
+- `install.sh` configures the machine fully by default, including software installation (approach B as default; proposed flags `--dry-run`, `--no-packages`; software list in a declarative file, e.g. `packages/`).
+- Tools to install besides apt packages: Claude Code (`curl -fsSL https://claude.ai/install.sh | bash`), herdr core `hc` (`curl -fsSL https://releases.herdr.dev/core/install.sh | sh`, env `HC_VERSION`, `HC_INSTALL_DIR`; creates the `hc` symlink), opencode (`curl -fsSL https://opencode.ai/v2/install | bash -s -- --no-modify-path`; PATH `~/.opencode/bin` kept in our `.zshrc`). No sensitive data in mydotfiles (secrets via `~/.config/exports/*`).
+
+Waiting on the user before the approaches/design step:
+1. The full software list (split: apt packages vs tools with their own installer).
+2. Server distributions (this machine: Ubuntu 24.04; PC: Linux Mint).
+3. Whether to install `herdr` (separate product, `curl -fsSL https://herdr.dev/install.sh | sh`) besides `hc`.
+Next: present the design, write it to `docs/superpowers/specs/`, then `superpowers:writing-plans`.
+
+Optional: move root `HANDOFF-2026-11-23-bootstrap.md` into `docs/`.
