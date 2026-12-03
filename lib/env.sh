@@ -165,10 +165,85 @@ local_bin_links_apply() {
   return 0
 }
 
+# --- third-party apt repositories: GitHub CLI and Docker ---
+
+# dpkg architecture name for ENV_ARCH.
+env_dpkg_arch() {
+  case "$ENV_ARCH" in aarch64) echo arm64 ;; *) echo amd64 ;; esac
+}
+
+# Writes one line (plus newline) to a root-owned file via env_sudo; the line is an argument so that
+# it shows up in the recorded sudo command.
+env_write_root_file() {
+  env_sudo sh -c 'printf "%s\n" "$1" > "$2"' _ "$1" "$2"
+}
+
+# Downloads <url> to the root-owned keyring <file> and makes it world-readable.
+env_fetch_keyring() {
+  local url="$1" file="$2"
+  env_sudo install -d -m 755 "$(dirname "$file")" || return 1
+  env_sudo curl -fsSL "$url" -o "$file" || return 1
+  env_sudo chmod go+r "$file"
+}
+
+# "ok" needs both the source file and the gh package; "gh installed" is dpkg-query (testable via SHIM_INSTALLED).
+gh_cli_status() {
+  if [ -e "${APT_SOURCES_DIR:-/etc/apt/sources.list.d}/github-cli.list" ] \
+    && dpkg-query -W -f='${Status}' gh 2>/dev/null | grep -q 'install ok installed'; then
+    echo ok
+  else
+    echo missing
+  fi
+}
+
+gh_cli_apply() {
+  local keydir="${APT_KEYRINGS_DIR:-/etc/apt/keyrings}" srcdir="${APT_SOURCES_DIR:-/etc/apt/sources.list.d}" key
+  key="$keydir/githubcli-archive-keyring.gpg"
+  env_fetch_keyring https://cli.github.com/packages/githubcli-archive-keyring.gpg "$key" || return 1
+  env_write_root_file "deb [arch=$(env_dpkg_arch) signed-by=$key] https://cli.github.com/packages stable main" \
+    "$srcdir/github-cli.list" || return 1
+  env_sudo apt-get update || return 1
+  env_sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y gh
+}
+
+# "Docker installed" = any docker on PATH (docker-ce, docker.io, vendor runtime). Never touched then.
+docker_status() {
+  if command -v docker >/dev/null 2>&1; then echo ok; else echo missing; fi
+}
+
+# Docker's apt path: Debian proper uses /linux/debian; Ubuntu and derivatives use /linux/ubuntu.
+docker_distro() {
+  local file="${OS_RELEASE_FILE:-/etc/os-release}" id="" id_like=""
+  if [ -r "$file" ]; then
+    id="$(. "$file" >/dev/null 2>&1; printf '%s' "${ID:-}")"
+    id_like="$(. "$file" >/dev/null 2>&1; printf '%s' "${ID_LIKE:-}")"
+  fi
+  case " $id $id_like " in
+    *" ubuntu "*) echo ubuntu ;;
+    *) echo debian ;;
+  esac
+}
+
+docker_apply() {
+  local keydir="${APT_KEYRINGS_DIR:-/etc/apt/keyrings}" srcdir="${APT_SOURCES_DIR:-/etc/apt/sources.list.d}" key distro
+  key="$keydir/docker.asc"
+  distro="$(docker_distro)"
+  env_fetch_keyring "https://download.docker.com/linux/$distro/gpg" "$key" || return 1
+  env_write_root_file "deb [arch=$(env_dpkg_arch) signed-by=$key] https://download.docker.com/linux/$distro $ENV_CODENAME stable" \
+    "$srcdir/docker.list" || return 1
+  env_sudo apt-get update || return 1
+  env_sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y \
+    docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin || return 1
+  env_sudo usermod -aG docker "${USER:-$(id -un)}" || return 1
+  log "note: log out and in again for the docker group"
+}
+
 env_main() {
   env_platform_gate || return 2
   env_step apt_universe
   env_step apt_packages
   env_step local_bin_links
+  env_step gh_cli
+  env_step docker
   return 0
 }

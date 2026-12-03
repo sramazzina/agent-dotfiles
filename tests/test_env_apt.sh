@@ -3,8 +3,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib_env.sh"
 env_ready() { setup_home; setup_env_shims; write_os_release ubuntu debian noble; }
 
 test_apt_installs_only_missing() {
-  env_ready
-  SHIM_INSTALLED="$(all_pkgs | sed 's/ranger//; s/zoxide//')" run_install --only env
+  env_ready; make_repos_ok
+  SHIM_INSTALLED="$(all_pkgs | sed 's/ranger//; s/zoxide//') gh" run_install --only env
   local installs; installs="$(grep 'apt-get install' "$TEST_HOME/calls.log")"
   assert_eq 1 "$(printf '%s\n' "$installs" | grep -c .)" "one install line"
   case "$installs" in *"ranger zoxide") ;; *) fail "install line should end with 'ranger zoxide': $installs" ;; esac
@@ -12,16 +12,16 @@ test_apt_installs_only_missing() {
 }
 
 test_apt_all_present_no_install() {
-  env_ready
-  SHIM_INSTALLED="$(all_pkgs)" run_install --only env
+  env_ready; make_repos_ok
+  SHIM_INSTALLED="$(all_pkgs) gh" run_install --only env
   assert_not_contains "$(cat "$TEST_HOME/calls.log")" "apt-get install" "no install"
   assert_contains "$OUT" "unchanged: apt_packages" "unchanged"
 }
 
 test_apt_list_ignores_comments() {
-  env_ready
+  env_ready; make_repos_ok
   printf '# a comment\ngit\n  # indented comment\n\nranger\n' > "$TEST_HOME/list.txt"
-  APT_LIST_FILE="$TEST_HOME/list.txt" SHIM_INSTALLED="" run_install --only env
+  APT_LIST_FILE="$TEST_HOME/list.txt" SHIM_INSTALLED="gh" run_install --only env
   local installs; installs="$(grep 'apt-get install' "$TEST_HOME/calls.log")"
   case "$installs" in *"-y git ranger") ;; *) fail "unexpected install line: $installs" ;; esac
   assert_not_contains "$installs" "comment" "comment not passed"

@@ -3,30 +3,33 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib_env.sh"
 env_ready() { setup_home; setup_env_shims; write_os_release "$@"; }
 
 test_gate_ubuntu_x86_64_passes() {
-  env_ready ubuntu debian noble
-  SHIM_INSTALLED="$(all_pkgs)" run_install_clean_path --check
+  env_ready ubuntu debian noble; make_repos_ok
+  SHIM_INSTALLED="$(all_pkgs) gh" run_install_clean_path --check
   assert_eq 0 "$RC" "exit code"
   assert_contains "$OUT" "platform: ubuntu noble x86_64" "platform line"
 }
 
 test_gate_mint_uses_ubuntu_codename() {
-  env_ready linuxmint "ubuntu debian" wilma noble
-  SHIM_INSTALLED="$(all_pkgs)" run_install_clean_path --check
+  env_ready linuxmint "ubuntu debian" wilma noble; make_repos_ok
+  SHIM_INSTALLED="$(all_pkgs) gh" run_install_clean_path --check
   assert_eq 0 "$RC" "exit code"
   assert_contains "$OUT" "platform: linuxmint noble x86_64" "platform line"
 }
 
 test_gate_aarch64_passes() {
-  env_ready ubuntu debian noble
-  SHIM_UNAME=aarch64 SHIM_INSTALLED="$(all_pkgs)" run_install_clean_path --check
+  env_ready ubuntu debian noble; make_repos_ok
+  SHIM_UNAME=aarch64 SHIM_INSTALLED="$(all_pkgs) gh" run_install_clean_path --check
   assert_eq 0 "$RC" "exit code"
   assert_contains "$OUT" "platform: ubuntu noble aarch64" "platform line"
 }
 
 test_gate_platform_line_not_counted() {
-  env_ready ubuntu debian noble
-  SHIM_INSTALLED="$(all_pkgs)" run_install_clean_path --check
-  assert_contains "$OUT" "check: 3 ok, 0 missing, 0 drift, 0 skipped" "summary"
+  env_ready ubuntu debian noble; make_repos_ok
+  SHIM_INSTALLED="$(all_pkgs) gh" run_install_clean_path --check
+  # the total must equal the item lines only: the platform line is not counted
+  local items; items="$(printf '%s\n' "$OUT" | grep -c '^ok: ')"
+  assert_contains "$OUT" "check: $items ok, 0 missing, 0 drift, 0 skipped" "summary"
+  [ "$items" -ge 5 ] || fail "expected at least 5 ok items, got $items"
 }
 
 test_gate_refuses_fedora() {

@@ -6,6 +6,9 @@
 setup_env_shims() {
   local name
   : > "$TEST_HOME/calls.log"
+  # Hermetic apt locations (the real /etc/apt is never read or written)
+  export APT_SOURCES_DIR="$TEST_HOME/apt/sources.list.d" APT_KEYRINGS_DIR="$TEST_HOME/apt/keyrings"
+  mkdir -p "$APT_SOURCES_DIR" "$APT_KEYRINGS_DIR"
   for name in sudo apt-get apt-cache dpkg-query add-apt-repository curl git chsh getent uname usermod gpg; do
     cat > "$TEST_HOME/bin/$name" <<SHIM
 #!/usr/bin/env bash
@@ -38,14 +41,14 @@ write_os_release() {
   export OS_RELEASE_FILE="$TEST_HOME/os-release"
 }
 
-# Like run_install, but PATH is a copy of /usr/bin without bat/batcat/fd/fdfind, so the host's
+# Like run_install, but PATH is a copy of /usr/bin without bat/batcat/fd/fdfind/docker, so the host's
 # own commands cannot hide the links under test.
 run_install_clean_path() {
   local sb="$TEST_HOME/cleanbin" f n
   mkdir -p "$sb"
   for f in /usr/bin/*; do
     n="${f##*/}"
-    case "$n" in bat|batcat|fd|fdfind) continue ;; esac
+    case "$n" in bat|batcat|fd|fdfind|docker) continue ;; esac
     [ -e "$sb/$n" ] || ln -s "$f" "$sb/$n"
   done
   set +e
@@ -54,5 +57,12 @@ run_install_clean_path() {
   set -e
 }
 
-# All packages of the shipped list, space separated (for SHIM_INSTALLED).
+# All packages of the shipped list, space separated (for SHIM_INSTALLED). Does not include gh.
 all_pkgs() { grep -v '^[[:space:]]*\(#\|$\)' "$REPO_ROOT/packages/apt.txt" | tr '\n' ' '; }
+
+# Makes the third-party repo items (gh_cli, docker) report ok: gh source file, gh in SHIM_INSTALLED
+# (use "$(all_pkgs) gh"), and a docker shim on PATH.
+make_repos_ok() {
+  : > "$APT_SOURCES_DIR/github-cli.list"
+  printf '#!/bin/sh\n' > "$TEST_HOME/bin/docker"; chmod +x "$TEST_HOME/bin/docker"
+}
