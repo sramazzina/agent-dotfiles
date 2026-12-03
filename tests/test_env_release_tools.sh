@@ -145,8 +145,17 @@ test_release_cleans_temp_dirs() {
 test_release_uses_github_token() {
   env_ready ubuntu debian noble
   fx_all "x86_64" "x86_64" "x86_64"
-  GITHUB_TOKEN=tok123 run_rel
-  assert_contains "$(grep 'api.github.com/repos/dalance' "$TEST_HOME/calls.log")" "Authorization: Bearer tok123" "auth header"
+  GITHUB_TOKEN=tok123 SHIM_EXPECT_AUTH="Authorization: Bearer tok123" run_rel
+  assert_contains "$(calls)" "curl-auth-header: Authorization expected" "the API call carried the exact auth header"
+  # the token must never be on curl's argv (visible in ps) nor in the recorded calls
+  assert_not_contains "$(calls)" "tok123" "token not in argv"
+  assert_not_contains "$(calls)" "Bearer" "no header text on argv"
+  # without a token: no auth header at all
+  : > "$TEST_HOME/calls.log"
+  env_ready ubuntu debian noble
+  fx_all "x86_64" "x86_64" "x86_64"
+  run_rel
+  assert_not_contains "$(calls)" "curl-auth-header" "no header without a token"
 }
 
 test_release_check_mode_reports_missing() {

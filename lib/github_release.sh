@@ -1,11 +1,15 @@
 # GitHub release helpers. Sourced, not executed.
 
 # Prints the JSON of the latest release of <owner/repo>. Uses GITHUB_TOKEN when set (rate limit).
-# Returns non-zero when the API call fails.
+# The token goes to curl as a header file (-H @<(...)), never on the command line, so it is not visible
+# in `ps` on a shared machine. Returns non-zero when the API call fails.
 gh_latest_release_json() {
-  local auth=()
-  [ -z "${GITHUB_TOKEN:-}" ] || auth=(-H "Authorization: Bearer $GITHUB_TOKEN")
-  curl -fsSL ${auth[@]+"${auth[@]}"} "https://api.github.com/repos/$1/releases/latest"
+  local url="https://api.github.com/repos/$1/releases/latest"
+  if [ -n "${GITHUB_TOKEN:-}" ]; then
+    curl -fsSL -H @<(printf 'Authorization: Bearer %s' "$GITHUB_TOKEN") "$url"
+  else
+    curl -fsSL "$url"
+  fi
 }
 
 # Prints the tag of the latest release of <owner/repo>.

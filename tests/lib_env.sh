@@ -16,6 +16,17 @@ echo "$name \$*" >> "$TEST_HOME/calls.log"
 case " \${SHIM_FAIL:-} " in *" $name "*) exit 1 ;; esac
 case "$name" in
   curl)
+    # A header file (-H @file) is read here, never recorded verbatim (it may hold a token): the log gets
+    # "curl-auth-header: <header name> expected|present"; "expected" = it equals \$SHIM_EXPECT_AUTH.
+    prev=""
+    for a in "\$@"; do
+      case "\$prev\$a" in -H@*)
+        hdr="\$(cat "\${a#@}")"
+        if [ "\$hdr" = "\${SHIM_EXPECT_AUTH:-}" ]; then st=expected; else st=present; fi
+        echo "curl-auth-header: \${hdr%%:*} \$st" >> "$TEST_HOME/calls.log" ;;
+      esac
+      prev="\$a"
+    done
     # SHIM_CURL_MAP: file of "URL-regex<TAB>fixture-path" lines. A matching URL is served from the
     # fixture (written to the -o file, else stdout); an unmapped URL fails like a 404 (exit 22).
     if [ -n "\${SHIM_CURL_MAP:-}" ]; then
