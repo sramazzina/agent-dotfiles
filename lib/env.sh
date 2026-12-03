@@ -51,7 +51,8 @@ env_sudo() {
 }
 
 # Run one step. A step <id> defines:
-#   <id>_status  prints "ok|missing|drift|skipped" optionally followed by a detail (first word = status,
+#   <id>_status  prints "ok|missing|drift|skipped" ("skipped" = not applicable on this machine: logged as
+#                "skipped: <id>" in a real run or dry-run, counted as skipped in check mode) optionally followed by a detail (first word = status,
 #                the rest = detail). It is called inside $(...), so it must ONLY print: never call log
 #                or report_status there (their counters would be lost in the subshell).
 #   <id>_apply   makes the machine match (not called in DRY_RUN/CHECK).
@@ -119,6 +120,8 @@ env_link_to() {
 }
 
 # --- apt universe component (Ubuntu family only) ---
+# ok: universe is enabled. drift: it is disabled (apply enables it with add-apt-repository, from the
+# software-properties-common package). skipped: not an Ubuntu-family distro (e.g. Debian), nothing to do.
 
 apt_universe_status() {
   local file="${OS_RELEASE_FILE:-/etc/os-release}" id="" id_like=""
@@ -128,9 +131,9 @@ apt_universe_status() {
   fi
   case " $id $id_like " in
     *ubuntu*) ;;
-    *) echo ok; return 0 ;;
+    *) echo "skipped not applicable (not Ubuntu-family)"; return 0 ;;
   esac
-  if apt-cache policy 2>/dev/null | grep -q '/universe'; then echo ok; else echo missing; fi
+  if apt-cache policy 2>/dev/null | grep -q '/universe'; then echo ok; else echo "drift universe disabled"; fi
 }
 
 apt_universe_apply() {
@@ -370,7 +373,9 @@ report_dropped_exports() {
 login_shell_status() {
   local shell
   shell="$(getent passwd "${USER:-$(id -un)}" 2>/dev/null | cut -d: -f7)" || true
-  case "$shell" in */zsh) echo ok ;; *) echo missing ;; esac
+  # drift: the user exists but the login shell is not zsh. missing: no passwd entry at all.
+  if [ -z "$shell" ]; then echo missing; return 0; fi
+  case "$shell" in */zsh) echo ok ;; *) echo "drift login shell is $shell" ;; esac
 }
 
 login_shell_apply() {

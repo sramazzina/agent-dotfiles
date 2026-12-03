@@ -46,3 +46,36 @@ test_apt_check_reports_missing() {
   assert_contains "$OUT" "missing: apt_packages (ranger zoxide)" "report"
   assert_not_contains "$(cat "$TEST_HOME/calls.log")" "sudo" "no sudo in check"
 }
+
+test_universe_ok_when_enabled() {
+  env_ready; make_repos_ok
+  SHIM_INSTALLED="$(all_pkgs) gh" run_install_clean_path
+  assert_contains "$OUT" "unchanged: apt_universe" "unchanged"
+  assert_not_contains "$(cat "$TEST_HOME/calls.log")" "add-apt-repository" "not called"
+}
+
+test_universe_disabled_is_enabled_via_sudo() {
+  env_ready; make_repos_ok
+  SHIM_NO_UNIVERSE=1 SHIM_INSTALLED="$(all_pkgs) gh" run_install_clean_path
+  assert_contains "$OUT" "changed: apt_universe" "changed"
+  assert_contains "$(cat "$TEST_HOME/calls.log")" "sudo add-apt-repository -y universe" "recorded via sudo"
+}
+
+test_universe_disabled_is_drift_in_check() {
+  env_ready; make_repos_ok
+  SHIM_NO_UNIVERSE=1 SHIM_INSTALLED="$(all_pkgs) gh" run_install_clean_path --check
+  assert_contains "$OUT" "drift: apt_universe (universe disabled)" "drift, not missing"
+  assert_not_contains "$(cat "$TEST_HOME/calls.log")" "add-apt-repository" "no change in check"
+}
+
+test_universe_skipped_on_debian() {
+  setup_home; setup_env_shims; write_os_release debian "" bookworm
+  make_repos_ok
+  SHIM_NO_UNIVERSE=1 SHIM_INSTALLED="$(all_pkgs) gh" run_install_clean_path --check
+  assert_contains "$OUT" "skipped: apt_universe" "check: skipped"
+  assert_contains "$OUT" "1 skipped" "counted as skipped"
+  assert_eq 0 "$RC" "skipped does not break alignment"
+  SHIM_NO_UNIVERSE=1 SHIM_INSTALLED="$(all_pkgs) gh" run_install_clean_path
+  assert_contains "$OUT" "skipped: apt_universe" "real run: skipped"
+  assert_not_contains "$(cat "$TEST_HOME/calls.log")" "add-apt-repository" "never called on Debian"
+}

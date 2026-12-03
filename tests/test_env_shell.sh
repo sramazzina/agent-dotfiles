@@ -126,7 +126,7 @@ test_login_shell_failure_and_check() {
   assert_eq 1 "$RC" "rc"
   : > "$TEST_HOME/calls.log"
   SHIM_LOGIN_SHELL=/bin/bash run_shell --check
-  assert_contains "$OUT" "missing: login_shell" "check missing"
+  assert_contains "$OUT" "drift: login_shell (login shell is /bin/bash)" "check drift"
   assert_not_contains "$(calls)" "sudo" "no sudo in check"
 }
 
@@ -170,7 +170,8 @@ test_shell_check_mode_changes_nothing() {
   shell_ready; rm -rf "$HOME/.oh-my-zsh"; rm -f "$HOME/.zshrc"
   SHIM_LOGIN_SHELL=/bin/bash run_shell --check
   local i
-  for i in oh_my_zsh zsh_plugins zsh_theme zshrc login_shell; do assert_contains "$OUT" "missing: $i" "$i missing"; done
+  for i in oh_my_zsh zsh_plugins zsh_theme zshrc; do assert_contains "$OUT" "missing: $i" "$i missing"; done
+  assert_contains "$OUT" "drift: login_shell" "a non-zsh login shell is drift"
   assert_eq 1 "$RC" "rc"
   assert_not_contains "$(calls)" "git clone" "no clone"
   assert_not_contains "$(calls)" "ohmyzsh" "no installer"
@@ -202,4 +203,11 @@ test_link_steps_report_changed_after_an_earlier_failure() {
   assert_not_contains "$OUT" "failed: zshrc" "no false failure"
   assert_not_contains "$OUT" "failed: zsh_theme" "no false failure"
   assert_eq 1 "$RC" "rc"
+}
+
+test_login_shell_missing_without_passwd_entry() {
+  shell_ready
+  printf '#!/bin/sh\nexit 2\n' > "$TEST_HOME/bin/getent"
+  run_shell --check
+  assert_contains "$OUT" "missing: login_shell" "no passwd entry is missing, not drift"
 }
