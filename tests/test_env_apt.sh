@@ -79,3 +79,32 @@ test_universe_skipped_on_debian() {
   assert_contains "$OUT" "skipped: apt_universe" "real run: skipped"
   assert_not_contains "$(cat "$TEST_HOME/calls.log")" "add-apt-repository" "never called on Debian"
 }
+
+test_local_bin_foreign_entries_left_alone() {
+  env_ready
+  printf '#!/bin/sh\n' > "$TEST_HOME/bin/batcat"; printf '#!/bin/sh\n' > "$TEST_HOME/bin/fdfind"
+  chmod +x "$TEST_HOME/bin/batcat" "$TEST_HOME/bin/fdfind"
+  mkdir -p "$HOME/.local/bin"
+  # bat: a regular file of the user; fd: a symlink to something else
+  echo "my own bat" > "$HOME/.local/bin/bat"; chmod +x "$HOME/.local/bin/bat"
+  ln -s /somewhere/else "$HOME/.local/bin/fd"
+  SHIM_INSTALLED="$(all_pkgs)" run_install_clean_path
+  assert_eq "my own bat" "$(cat "$HOME/.local/bin/bat")" "regular file untouched"
+  [ ! -L "$HOME/.local/bin/bat" ] || fail "bat became a link"
+  assert_eq "/somewhere/else" "$(readlink "$HOME/.local/bin/fd")" "foreign link untouched"
+  assert_contains "$OUT" "unchanged: local_bin_links" "nothing to do"
+  assert_eq "0" "$(ls "$HOME"/.agent-dotfiles-backups 2>/dev/null | wc -l)" "no backup of the foreign entries"
+  SHIM_INSTALLED="$(all_pkgs)" run_install_clean_path --check
+  assert_contains "$OUT" "ok: local_bin_links" "check: ok"
+}
+
+test_apt_list_unreadable_fails_loud() {
+  env_ready; make_repos_ok
+  APT_LIST_FILE="$TEST_HOME/no-such-list.txt" SHIM_INSTALLED="gh" run_install --check --only env
+  assert_contains "$OUT" "missing: apt_packages (package list unreadable: $TEST_HOME/no-such-list.txt)" "check reports it"
+  assert_eq 1 "$RC" "check not aligned"
+  APT_LIST_FILE="$TEST_HOME/no-such-list.txt" SHIM_INSTALLED="gh" run_install --only env
+  assert_contains "$OUT" "failed: apt_packages" "real run fails loud"
+  assert_eq 1 "$RC" "exit code"
+  assert_not_contains "$(cat "$TEST_HOME/calls.log")" "apt-get install" "no empty install"
+}

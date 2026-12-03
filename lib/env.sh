@@ -144,7 +144,7 @@ apt_universe_apply() {
 
 # Package names of the list (comments and blank lines dropped), one per line.
 apt_list() {
-  grep -v '^[[:space:]]*\(#\|$\)' "${APT_LIST_FILE:-$REPO_ROOT/packages/apt.txt}" | tr -d '[:blank:]'
+  grep -v '^[[:space:]]*\(#\|$\)' "$(apt_list_file)" | tr -d '[:blank:]'
 }
 
 # Prints the listed packages that are not installed, one per line.
@@ -155,8 +155,12 @@ apt_missing() {
   done < <(apt_list)
 }
 
+apt_list_file() { printf '%s' "${APT_LIST_FILE:-$REPO_ROOT/packages/apt.txt}"; }
+
 apt_packages_status() {
   local missing
+  # a list that cannot be read must not look like "nothing to install"
+  [ -r "$(apt_list_file)" ] || { echo "missing package list unreadable: $(apt_list_file)"; return 0; }
   missing="$(apt_missing | tr '\n' ' ')"
   missing="${missing% }"
   if [ -z "$missing" ]; then echo ok; else echo "missing $missing"; fi
@@ -164,6 +168,7 @@ apt_packages_status() {
 
 apt_packages_apply() {
   local missing
+  [ -r "$(apt_list_file)" ] || { log "failed: apt_packages (package list unreadable)"; return 1; }
   missing="$(apt_missing)" || return 1
   env_sudo apt-get update || return 1
   # shellcheck disable=SC2086  # word splitting of the package names is intended
@@ -174,16 +179,23 @@ apt_packages_apply() {
 
 LOCAL_BIN_LINKS="bat:batcat fd:fdfind"
 
-# Prints "<link> <target>" for each link that applies: the target exists and the name is not
-# already provided by another command. Our own ~/.local/bin link does not count as "another command".
+# Prints "<link> <target>" for each link that applies: the target exists and the link name is free
+# (nothing at ~/.local/bin/<name>, no other command of that name). An existing ~/.local/bin/<name> is
+# listed only when it already is a symlink to the wanted target; a regular file or a link elsewhere is
+# not ours and is never replaced.
 local_bin_wanted() {
   local pair name src target link found
   for pair in $LOCAL_BIN_LINKS; do
     name="${pair%%:*}"; src="${pair#*:}"
     target="$(command -v "$src")" || continue
     link="$HOME/.local/bin/$name"
+    if [ -e "$link" ] || [ -L "$link" ]; then
+      # the name is taken: only a link to the wanted target is ours; anything else is left alone
+      if [ -L "$link" ] && [ "$(readlink "$link")" = "$target" ]; then printf '%s %s\n' "$link" "$target"; fi
+      continue
+    fi
     found="$(command -v "$name" 2>/dev/null || true)"
-    if [ -n "$found" ] && [ "$found" != "$link" ]; then continue; fi
+    if [ -n "$found" ]; then continue; fi
     printf '%s %s\n' "$link" "$target"
   done
 }
