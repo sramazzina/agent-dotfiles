@@ -1,0 +1,155 @@
+source "$(dirname "${BASH_SOURCE[0]}")/lib_env.sh"
+
+# Repos ok, tools NOT ok (tests opt in with make_tools_ok).
+env_ready() {
+  setup_home; setup_env_shims; write_os_release "$@"
+  : > "$APT_SOURCES_DIR/github-cli.list"
+  printf '#!/bin/sh\n' > "$TEST_HOME/bin/docker"; chmod +x "$TEST_HOME/bin/docker"
+}
+run_tools() { SHIM_INSTALLED="${SHIM_INSTALLED:-$(all_pkgs) gh}" run_install_clean_path "$@"; }
+calls() { cat "$TEST_HOME/calls.log"; }
+
+test_tools_skip_when_present() {
+  env_ready ubuntu debian noble; make_tools_ok
+  run_tools
+  local c h; c="$(calls)"
+  for h in claude.ai herdr.dev opencode.ai astral.sh bun.sh nvm-sh; do assert_not_contains "$c" "$h" "no curl for $h"; done
+  for h in claude herdr herdr_core opencode uv bun nvm; do assert_contains "$OUT" "unchanged: tool_$h" "unchanged $h"; done
+}
+
+test_tool_install_never_sudo() {
+  env_ready ubuntu debian noble
+  SHIM_CURL_BODY='true' run_tools
+  local h c; c="$(grep '^sudo ' "$TEST_HOME/calls.log" || true)"
+  for h in claude.ai herdr.dev opencode.ai nvm-sh astral.sh bun.sh; do assert_not_contains "$c" "$h" "sudo with $h"; done
+  assert_contains "$(calls)" "curl -fsSL https://claude.ai/install.sh" "claude installer fetched"
+  assert_contains "$(calls)" "curl -fsSL https://herdr.dev/install.sh" "herdr fetched"
+  assert_contains "$(calls)" "curl -fsSL https://releases.herdr.dev/core/install.sh" "herdr core fetched"
+  assert_contains "$(calls)" "curl -LsSf https://astral.sh/uv/install.sh" "uv fetched"
+  assert_contains "$(calls)" "curl -fsSL https://bun.sh/install" "bun fetched"
+}
+
+test_tool_installer_creates_file_through_pipe() {
+  env_ready ubuntu debian noble
+  SHIM_CURL_MATCH=claude.ai SHIM_CURL_BODY='mkdir -p "$HOME/.local/bin"; : > "$HOME/.local/bin/claude"' run_tools
+  [ -e "$HOME/.local/bin/claude" ] || fail "installer body did not run through the pipe"
+  assert_contains "$OUT" "changed: tool_claude" "claude changed"
+}
+
+test_tool_curl_failure_propagates() {
+  env_ready ubuntu debian noble
+  SHIM_FAIL=curl SHIM_CURL_BODY='true' run_tools
+  assert_eq 1 "$RC" "exit code"
+  local t
+  for t in claude herdr herdr_core opencode uv bun nvm; do assert_contains "$OUT" "failed: tool_$t" "failed $t"; done
+  assert_not_contains "$OUT" "changed: tool_claude" "no false success"
+}
+
+test_opencode_no_modify_path() {
+  env_ready ubuntu debian noble
+  SHIM_CURL_MATCH=opencode.ai SHIM_CURL_BODY='echo "installer-args: $*" >> "'"$TEST_HOME"'/calls.log"' run_tools
+  assert_contains "$(calls)" "curl -fsSL https://opencode.ai/v2/install" "opencode fetched"
+  assert_contains "$(calls)" "installer-args: --no-modify-path" "opencode args"
+}
+
+test_uv_no_modify_path_env() {
+  env_ready ubuntu debian noble
+  SHIM_CURL_MATCH=astral.sh SHIM_CURL_BODY='echo "uv-env: [${UV_NO_MODIFY_PATH:-unset}]" >> "'"$TEST_HOME"'/calls.log"' run_tools
+  assert_contains "$(calls)" "uv-env: [1]" "UV_NO_MODIFY_PATH=1"
+}
+
+test_bun_does_not_touch_zshrc() {
+  env_ready ubuntu debian noble
+  local target="$TEST_HOME/repo-zshrc"
+  echo "# guarded bun lines live here" > "$target"
+  ln -s "$target" "$HOME/.zshrc"
+  echo "# bashrc" > "$HOME/.bashrc"
+  # Stub that mimics the real bun installer: it creates ~/.bun and edits the rc file of $SHELL
+  # (same dispatch as `case $(basename "$SHELL")` in https://bun.sh/install).
+  local body
+  body='mkdir -p "$HOME/.bun/bin"; : > "$HOME/.bun/bin/bun"
+case $(basename "$SHELL") in
+  zsh) printf "\n# bun\nexport BUN_INSTALL=x\n" >> "$HOME/.zshrc" ;;
+  bash) printf "\n# bun\nexport BUN_INSTALL=x\n" >> "$HOME/.bashrc" ;;
+  fish) mkdir -p "$HOME/.config/fish"; printf "# bun\n" >> "$HOME/.config/fish/config.fish" ;;
+  *) ;;
+esac'
+  SHELL=/usr/bin/zsh SHIM_CURL_MATCH=bun.sh SHIM_CURL_BODY="$body" run_tools
+  assert_eq "# guarded bun lines live here" "$(cat "$target")" "zshrc target unchanged"
+  assert_eq "# bashrc" "$(cat "$HOME/.bashrc")" "bashrc unchanged"
+  assert_symlink_to "$HOME/.zshrc" "$target"
+  [ -e "$HOME/.bun/bin/bun" ] || fail "bun must land in the real HOME"
+  assert_contains "$OUT" "changed: tool_bun" "bun changed"
+}
+
+test_neovim_runs_every_real_run_not_check() {
+  env_ready ubuntu debian noble; make_tools_ok
+  run_tools
+  assert_eq 1 "$(grep -c '^nvim-script --remove-apt$' "$TEST_HOME/calls.log")" "called once on real run"
+  assert_contains "$OUT" "changed: tool_neovim" "neovim changed"
+  : > "$TEST_HOME/calls.log"
+  run_tools --check
+  run_tools --dry-run
+  assert_not_contains "$(calls)" "nvim-script" "not called in check/dry-run"
+}
+
+test_neovim_second_run_only_neovim_changes() {
+  env_ready ubuntu debian noble; make_tools_ok
+  run_tools
+  assert_eq 0 "$RC" "rc"
+  local changed; changed="$(printf '%s\n' "$OUT" | grep '^changed: ' || true)"
+  assert_eq "changed: tool_neovim" "$changed" "only neovim changes"
+}
+
+test_neovim_failure_reported() {
+  env_ready ubuntu debian noble; make_tools_ok
+  printf '#!/bin/sh\nexit 1\n' > "$TEST_HOME/nvim-script"
+  run_tools
+  assert_eq 1 "$RC" "rc"
+  assert_contains "$OUT" "failed: tool_neovim" "failed neovim"
+}
+
+test_neovim_status_missing_in_check() {
+  env_ready ubuntu debian noble; make_tools_ok
+  rm "$TEST_HOME/bin/nvim"
+  run_tools --check
+  assert_eq 1 "$RC" "rc"
+  assert_contains "$OUT" "missing: tool_neovim" "missing"
+}
+
+test_nvm_drift_when_apt_nodejs() {
+  env_ready ubuntu debian noble; make_tools_ok
+  SHIM_INSTALLED="$(all_pkgs) gh nodejs" run_tools --check
+  assert_contains "$OUT" "drift: tool_nvm (apt nodejs also installed)" "drift"
+}
+
+test_nvm_missing_without_installed_lts() {
+  env_ready ubuntu debian noble; make_tools_ok
+  printf 'nvm() { echo "lts/iron -> v20.x (-> N/A)"; }\n' > "$HOME/.nvm/nvm.sh"
+  run_tools --check
+  assert_contains "$OUT" "missing: tool_nvm" "no installed LTS"
+}
+
+test_nvm_apply_profile_devnull_then_install_lts() {
+  env_ready ubuntu debian noble; make_tools_ok
+  rm -rf "$HOME/.nvm"
+  local body
+  body='echo "nvm-profile: [${PROFILE:-unset}]" >> "'"$TEST_HOME"'/calls.log"
+mkdir -p "$HOME/.nvm"
+printf "nvm() { echo \"nvm-cmd: \$*\" >> \"%s/calls.log\"; echo \"lts/iron -> v20.18.0\"; }\n" "'"$TEST_HOME"'" > "$HOME/.nvm/nvm.sh"'
+  SHIM_CURL_MATCH=nvm-sh SHIM_CURL_BODY="$body" run_tools
+  assert_contains "$(calls)" "raw.githubusercontent.com/nvm-sh/nvm/" "nvm url"
+  assert_contains "$(calls)" "nvm-profile: [/dev/null]" "PROFILE=/dev/null"
+  assert_contains "$(calls)" "nvm-cmd: install --lts" "nvm install --lts"
+  assert_contains "$OUT" "changed: tool_nvm" "nvm changed"
+}
+
+test_install_nvim_english() {
+  local n; n="$(grep -c -E 'Installa|versione|manca|Scarico' "$REPO_ROOT/tools/install-nvim.sh" || true)"
+  assert_eq 0 "$n" "italian words"
+  bash -n "$REPO_ROOT/tools/install-nvim.sh"
+}
+
+test_install_nvim_supports_remove_apt() {
+  assert_contains "$(grep -e '--remove-apt' "$REPO_ROOT/tools/install-nvim.sh")" "REMOVE_APT=1" "flag parsed"
+}

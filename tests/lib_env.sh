@@ -1,7 +1,7 @@
 # Env-component test helpers. Sourced by env tests after tests/lib.sh and setup_home.
 # Shims record "<name> <args>" in $TEST_HOME/calls.log and never touch the real system.
 # Knobs (exported before run_install): SHIM_UNAME (default x86_64), SHIM_INSTALLED (space list,
-# dpkg-query), SHIM_NO_UNIVERSE (1: apt-cache policy shows no universe), SHIM_FAIL (space list of shim names that exit 1).
+# dpkg-query), SHIM_CURL_BODY/SHIM_CURL_MATCH (curl installer text, optional URL substring filter), SHIM_NO_UNIVERSE (1: apt-cache policy shows no universe), SHIM_FAIL (space list of shim names that exit 1).
 
 setup_env_shims() {
   local name
@@ -15,6 +15,11 @@ setup_env_shims() {
 echo "$name \$*" >> "$TEST_HOME/calls.log"
 case " \${SHIM_FAIL:-} " in *" $name "*) exit 1 ;; esac
 case "$name" in
+  curl)
+    # SHIM_CURL_BODY: installer text printed for any URL (or only URLs containing SHIM_CURL_MATCH),
+    # unless the call writes a file (-o)
+    case " \$* " in *" -o "*) ;; *)
+      case "\$*" in *"\${SHIM_CURL_MATCH:-}"*) [ -z "\${SHIM_CURL_BODY:-}" ] || printf '%s\n' "\$SHIM_CURL_BODY" ;; esac ;; esac ;;
   uname)
     if [ "\${1:-}" = "-m" ]; then echo "\${SHIM_UNAME:-x86_64}"; else exec /usr/bin/uname "\$@"; fi ;;
   apt-cache)
@@ -28,6 +33,10 @@ exit 0
 SHIM
     chmod +x "$TEST_HOME/bin/$name"
   done
+  # Default neovim installer: a recorder. The real tools/install-nvim.sh must never run in tests.
+  printf '#!/bin/sh\necho "nvim-script $*" >> "%s/calls.log"\n' "$TEST_HOME" > "$TEST_HOME/nvim-script"
+  chmod +x "$TEST_HOME/nvim-script"
+  export NVIM_SCRIPT="$TEST_HOME/nvim-script"
 }
 
 # write_os_release <ID> <ID_LIKE> <VERSION_CODENAME> [UBUNTU_CODENAME]
@@ -48,7 +57,7 @@ run_install_clean_path() {
   mkdir -p "$sb"
   for f in /usr/bin/*; do
     n="${f##*/}"
-    case "$n" in bat|batcat|fd|fdfind|docker) continue ;; esac
+    case "$n" in bat|batcat|fd|fdfind|docker|nvim) continue ;; esac
     [ -e "$sb/$n" ] || ln -s "$f" "$sb/$n"
   done
   set +e
@@ -63,6 +72,17 @@ all_pkgs() { grep -v '^[[:space:]]*\(#\|$\)' "$REPO_ROOT/packages/apt.txt" | tr 
 # Makes the third-party repo items (gh_cli, docker) report ok: gh source file, gh in SHIM_INSTALLED
 # (use "$(all_pkgs) gh"), and a docker shim on PATH.
 make_repos_ok() {
+  make_tools_ok
   : > "$APT_SOURCES_DIR/github-cli.list"
   printf '#!/bin/sh\n' > "$TEST_HOME/bin/docker"; chmod +x "$TEST_HOME/bin/docker"
+}
+
+# Makes every tool item report ok: detect files of the script-installed tools, an nvm stub with an
+# installed LTS, and an nvim shim. Called by make_repos_ok.
+make_tools_ok() {
+  mkdir -p "$HOME/.local/bin" "$HOME/.opencode/bin" "$HOME/.bun/bin" "$HOME/.nvm"
+  : > "$HOME/.local/bin/claude"; : > "$HOME/.local/bin/herdr"; : > "$HOME/.local/bin/herdr-core"
+  : > "$HOME/.local/bin/uv"; : > "$HOME/.opencode/bin/opencode"; : > "$HOME/.bun/bin/bun"
+  printf 'nvm() { echo "lts/iron -> v20.18.0"; }\n' > "$HOME/.nvm/nvm.sh"
+  printf '#!/bin/sh\n' > "$TEST_HOME/bin/nvim"; chmod +x "$TEST_HOME/bin/nvim"
 }

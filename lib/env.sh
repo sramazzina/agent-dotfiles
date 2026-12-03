@@ -53,6 +53,8 @@ env_sudo() {
 #                the rest = detail). It is called inside $(...), so it must ONLY print: never call log
 #                or report_status there (their counters would be lost in the subshell).
 #   <id>_apply   makes the machine match (not called in DRY_RUN/CHECK).
+#   <id>_always  optional marker: apply on every real run even when the status is ok (neovim).
+#   <id>_report_only  optional marker: a "drift" status is reported, never applied (nvm + apt nodejs).
 # Check mode prints through report_status only. A failing apply sets FAILED=1 and never aborts env_main.
 env_step() {
   local id="$1" out status detail=""
@@ -64,9 +66,18 @@ env_step() {
     return 0
   fi
   case "$status" in
-    ok) log "unchanged: $id"; return 0 ;;
+    ok)
+      if [ "$DRY_RUN" != 1 ] && declare -F "${id}_always" >/dev/null; then
+        :  # fall through to apply
+      else
+        log "unchanged: $id"; return 0
+      fi ;;
+    drift)
+      if declare -F "${id}_report_only" >/dev/null; then
+        log "unchanged: $id (drift: $detail)"; return 0
+      fi ;;
     skipped) log "skipped: $id"; return 0 ;;
-    missing|drift) ;;
+    missing) ;;
     *) log "failed: $id (bad status: $status)"; FAILED=1; return 0 ;;
   esac
   if [ "$DRY_RUN" = 1 ]; then
@@ -80,6 +91,18 @@ env_step() {
     FAILED=1
   fi
   return 0
+}
+
+# --- script-installed tools: tools/<name>.sh, each defining tool_<name>_status/_apply ('-' becomes '_') ---
+
+ENV_TOOLS=(claude herdr herdr-core opencode uv bun nvm neovim)
+
+env_load_tools() {
+  local name
+  for name in "${ENV_TOOLS[@]}"; do
+    # shellcheck disable=SC1090
+    source "$REPO_ROOT/tools/$name.sh"
+  done
 }
 
 # --- apt universe component (Ubuntu family only) ---
@@ -240,10 +263,13 @@ docker_apply() {
 
 env_main() {
   env_platform_gate || return 2
+  env_load_tools
   env_step apt_universe
   env_step apt_packages
   env_step local_bin_links
   env_step gh_cli
   env_step docker
+  local name
+  for name in "${ENV_TOOLS[@]}"; do env_step "tool_${name//-/_}"; done
   return 0
 }
