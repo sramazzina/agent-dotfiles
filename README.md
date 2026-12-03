@@ -24,7 +24,7 @@ git clone https://github.com/sramazzina/dotfiles.git ~/.agent-dotfiles
 
 The clone goes to `~/.agent-dotfiles` on purpose. This path is the anchor: every project that enables the dev profile imports rules with `@~/.agent-dotfiles/...` in its `CLAUDE.local.md`, and the hook path in `~/.claude/settings.json` points there. The repo is named `dotfiles`, but the anchor and the backup directory `~/.agent-dotfiles-backups` keep their names. A clone in another location also works: the installer creates the anchor as a symlink to it.
 
-After the first run, open a new login shell (the login shell is now zsh and `~/.local/bin` must be on `PATH`; the repo `.zshrc` does this). If the installer added you to the `docker` group, log out and in again.
+During the run itself, `env` puts `~/.local/bin`, `~/.opencode/bin` and `~/.bun/bin` (and the bin directory of the nvm default Node) on `PATH`, so the tools it just installed are found by the later steps and by `agents`. For interactive use you still need a new login shell: the login shell is now zsh, and the repo `.zshrc` puts these directories on `PATH`. If the installer added you to the `docker` group, log out and in again.
 
 Other machines that cloned the old `agent-dotfiles` URL keep working through the GitHub redirect. Update `origin` anyway:
 
@@ -34,7 +34,7 @@ git -C ~/.agent-dotfiles remote set-url origin https://github.com/sramazzina/dot
 
 ## Supported platforms
 
-The `env` component targets Ubuntu 24.04-based systems: Ubuntu 24.04, Linux Mint 22, DGX OS 7. It needs `apt-get`, an `ID` or `ID_LIKE` of `debian` or `ubuntu` in `/etc/os-release`, and `x86_64` or `aarch64`. Older releases may lack packages (for example `eza` exists only in Ubuntu 24.04 or newer and Debian 13 or newer). The `universe` repository must be enabled; the installer enables it on Ubuntu.
+The `env` component targets Ubuntu 24.04-based systems: Ubuntu 24.04, Linux Mint 22, DGX OS 7. It needs `apt-get`, an `ID` or `ID_LIKE` of `debian` or `ubuntu` in `/etc/os-release`, and `x86_64` or `aarch64`. Older releases may lack packages (for example `eza` exists only in Ubuntu 24.04 or newer and Debian 13 or newer). The `universe` repository must be enabled; the installer enables it on Ubuntu-family systems with `add-apt-repository` (package `software-properties-common`, present on the desktop and server images of the target systems). On Debian proper the `apt_universe` item does not apply and is reported as `skipped`.
 
 On any other platform `env` stops with `unsupported platform: ...` and exit code 2. In a default run `agents` then does not start. `--only agents` skips the gate and keeps working on any system.
 
@@ -51,10 +51,10 @@ install.sh --help
 ```
 
 - `--only agents|env` runs one component. `env` runs before `agents` because `agents` needs `claude`, `jq` and `gh`.
-- `--dry-run` prints each action prefixed `DRY-RUN ` and changes nothing.
+- `--dry-run` prints each action prefixed `DRY-RUN ` and changes nothing. An `env` step that a real run would apply prints `DRY-RUN would apply: <step>`.
 - `--check` changes nothing and prints one line per item (see below).
 - `--enable-dev` cannot be combined with `--only` or `--check`. `--lang` needs `--enable-dev`.
-- Root work needs one `sudo -v` up front. If sudo is unavailable, `env` fails loudly. Third-party user installers (Claude Code, herdr, hc, opencode, nvm, uv, bun) never run under sudo.
+- Root work runs `sudo -v` lazily, just before the first step that needs root (a run with nothing to do as root never asks for a password). If sudo is unavailable, `env` fails loudly. The third-party user installers (Claude Code, herdr, hc, opencode, nvm, uv, bun, serena-agent) never run under sudo. `tools/install-nvim.sh` calls `sudo` by itself, so the neovim step may ask for the password separately.
 - A failing `env` step is reported, the other `env` steps still run, then `agents` runs. Exit code 1 if anything failed.
 - `GITHUB_TOKEN`, if set in the environment, is used for GitHub API calls (rate limit).
 
@@ -65,13 +65,13 @@ install.sh --help
 | Status | Meaning |
 |---|---|
 | `ok` | matches the repo |
-| `missing` | not installed or not linked |
-| `drift` | present but different (for example `~/.zshrc` is a regular file, the login shell is not zsh, `universe` is disabled, settings keys differ from the fragment) |
-| `skipped` | not applicable or not selected |
+| `missing` | not installed or not linked (also: the package list is unreadable, there is no passwd entry for the user, or the key variable of an MCP server is unset) |
+| `drift` | present but different (for example `~/.zshrc` is a regular file, the login shell exists but is not zsh, `universe` is disabled, settings keys differ from the fragment) |
+| `skipped` | not applicable (for example `apt_universe` on Debian) or not attempted |
 
 The last lines are `check: N ok, N missing, N drift, N skipped` and `aligned` or `not aligned`. Exit codes: `0` aligned, `1` not aligned, `2` platform refusal.
 
-Apt `nodejs` next to nvm is reported as `drift` and never removed by the installer. Remove it by hand (`sudo apt-get remove nodejs npm`) to get `aligned`. For neovim, `--check` reports only present or missing (no network).
+Apt `nodejs` next to nvm is reported as `drift` and never removed by the installer. Remove it by hand (`sudo apt-get remove nodejs npm`) to get `aligned`. For neovim, `--check` reports only present or missing (no network). In `--check` the settings merge counts each differing key once, and no backup is made.
 
 ### Align an existing machine
 
@@ -80,7 +80,7 @@ Apt `nodejs` next to nvm is reported as `drift` and never removed by the install
 3. `./install.sh`.
 4. `./install.sh --check`: expect `aligned`. Open a new login shell.
 
-Re-running is safe and quiet: a run on an aligned machine prints `unchanged:` lines and changes nothing.
+Re-running is safe and quiet: a run on an aligned machine prints `unchanged:` lines and changes nothing, with one exception: neovim is updated on every real run, so `changed: tool_neovim` is always printed. A report-only drift (apt `nodejs` next to nvm) prints `unchanged: tool_nvm (drift: apt nodejs also installed)` and is not fixed.
 
 ## Packages
 
@@ -88,7 +88,7 @@ Re-running is safe and quiet: a run on an aligned machine prints `unchanged:` li
 
 `git jq zip unzip python3 fzf zsh ncdu duf ripgrep fd-find bat ranger zoxide eza glances iotop lsof rsync curl`
 
-Only the missing ones are installed, in one `apt-get install -y` (non-interactive). `unzip` is there because the bun installer needs it. After the install the installer links `~/.local/bin/bat` to `batcat` and `~/.local/bin/fd` to `fdfind` when the target exists and the link name is free.
+Only the missing ones are installed, in one `apt-get install -y` (non-interactive). `unzip` is there because the bun installer needs it. After the install the installer links `~/.local/bin/bat` to `batcat` and `~/.local/bin/fd` to `fdfind` when the target exists and the link name is free. An existing `~/.local/bin/bat` or `fd` that is a regular file, or a link to something else, is never replaced.
 
 To add a package: add a line to `packages/apt.txt` and run `install.sh`.
 
@@ -101,7 +101,7 @@ On Mint and DGX OS the sources use `UBUNTU_CODENAME` from `/etc/os-release`.
 
 ## Tools
 
-One file per tool in `tools/`. They are installed only when missing, except neovim. All run as the user; none edit shell rc files (the repo `.zshrc` has the needed lines).
+One file per tool in `tools/`. They are installed only when missing, except neovim. The third-party user installers run as the user and never under sudo; none edit shell rc files (the repo `.zshrc` has the needed lines). `tools/install-nvim.sh` is the exception: it uses `sudo` itself to install into the system.
 
 | Tool | Detected by | Installed with |
 |---|---|---|
@@ -110,10 +110,11 @@ One file per tool in `tools/`. They are installed only when missing, except neov
 | herdr core (`hc`) | `~/.local/bin/herdr-core` | official installer script |
 | opencode | `~/.opencode/bin/opencode` | official installer script (`--no-modify-path`) |
 | uv | `~/.local/bin/uv` | official installer script (`UV_NO_MODIFY_PATH=1`) |
+| serena | `~/.local/bin/serena` and `serena-hooks` | `uv tool install --python 3.13 --prerelease allow serena-agent` (right after uv; the `agents` component needs both commands) |
 | bun | `~/.bun/bin/bun` | official installer script |
 | nvm + Node LTS | `~/.nvm/nvm.sh` | official nvm script (latest release resolved at install time, `PROFILE=/dev/null`), then `nvm install --lts` |
 | neovim | `nvim` on `PATH` | `tools/install-nvim.sh --remove-apt`: runs on every real run and always updates to the latest release (removes the apt package) |
-| lazygit, lazydocker, procs | on `PATH` | GitHub release asset for the architecture, into `~/.local/bin`; checksum verified when the release publishes one |
+| lazygit, lazydocker, procs | `~/.local/bin/<name>` or on `PATH` | GitHub release asset for the architecture, into `~/.local/bin`; checksum verified when the release publishes one |
 
 Third-party scripts are used unpinned (latest) and rely on their own checksum checks.
 
@@ -124,7 +125,7 @@ To add a tool: create `tools/<name>.sh` that defines `tool_<name>_status` (print
 - `shell/zsh/.zshrc` and `shell/zsh/themes/robbyrussell.zsh-theme` are the sources.
 - oh-my-zsh is installed unattended if `~/.oh-my-zsh` is missing, with the plugins `zsh-autosuggestions` and `zsh-syntax-highlighting`. The theme is symlinked into `$ZSH_CUSTOM/themes/`.
 - `~/.zshrc` becomes a symlink to the repo file. The old file is backed up under `~/.agent-dotfiles-backups/<timestamp>/`. The installer then prints the names (never the values) of variables the old file exported and the new one does not set: `note: move to ~/.config/exports/: ...`. It parses the old file statically and never sources it.
-- If the login shell is not zsh, the installer runs `sudo chsh -s "$(command -v zsh)" "$USER"`.
+- If the login shell is not zsh, the installer runs `sudo chsh -s "$(command -v zsh)" "$USER"` (`--check` reports `drift` for an existing user with another shell).
 - The repo `.zshrc` puts `~/.local/bin` and `~/.opencode/bin` on `PATH`, initialises nvm, keeps the guarded bun and sdkman lines, and loads `~/.config/exports/` through `load_exports`.
 
 Secrets and per-machine values (API keys, hosts) belong in `~/.config/exports/`, never in this repo. The installer does not manage the content of that directory.
@@ -162,7 +163,7 @@ docs/                  specs, plans, verification, handoffs
 
 ## Agents component
 
-`./install.sh --only agents` runs only this part, on any system (no platform gate, nothing installed). Prerequisites: `jq` and `claude` (without them the settings and MCP steps are skipped and the run exits 1). Also checked and reported when missing: `git`, `gh`, `serena`, `serena-hooks`, `uvx`, `node`, `npx`. `claude` and `gh` should be logged in. A default run installs these through the `env` component first.
+`./install.sh --only agents` runs only this part, on any system (no platform gate, nothing installed). Prerequisites: `jq` and `claude` (without them the settings and MCP steps are skipped and the run exits 1). Also checked and reported when missing: `git`, `gh`, `serena`, `serena-hooks`, `uvx`, `node`, `npx`. `claude` and `gh` should be logged in. A default run installs these through the `env` component first (`serena-agent` included, through uv). `--only agents` installs nothing and does not change `PATH`: the commands must already be on it.
 
 ```bash
 export CONTEXT7_API_KEY=...        # needed only for the first context7 registration on a machine
@@ -284,7 +285,7 @@ Upgrade from the old layout: `install.sh` no longer links `rules/`, and never de
 
 ## Editing rules
 
-Edit the files in this repo and commit. Symlinks mean changes are live without re-running `install.sh`. Re-run it only after adding new skill files (new links) or changing `settings.fragment.json` or `mcp/servers.json`. New language files need no re-run: projects import them by path.
+Edit the files in this repo and commit. Symlinks mean changes are live without re-running `install.sh`. Re-run it only after adding new skill files (new links) or changing `settings.fragment.json` or `mcp/servers.json`. For these agent-only edits run `./install.sh --only agents`: a default run also runs `env`. New language files need no re-run: projects import them by path.
 
 ## Never versioned
 
