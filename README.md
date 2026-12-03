@@ -55,7 +55,7 @@ The installer is idempotent: re-running with nothing to change prints `unchanged
 - Symlinks `~/.claude/CLAUDE.md`, `~/.claude/profiles/dev.md`, and each skill into `~/.claude/skills/`. `~/.claude/skills/synced` is never touched.
 - Merges `agents/claude/settings.fragment.json` into `~/.claude/settings.json` (a real, local file; a symlinked one is written through to its target). Enforced keys always win (`hooks` is replaced as a whole); seeded keys (`model: opus`, `effortLevel: medium`) are written only when absent. `permissions.deny|ask|allow` and `autoMode.soft_deny|allow|hard_deny|environment` are merged as a union with local entries. Any other local key is preserved.
 
-  Enforced settings: `permissions.defaultMode: auto`, `env.CLAUDE_CODE_SUBAGENT_MODEL: sonnet`, the Serena and guard hooks, `statusLine` (ccstatusline), `idleCompaction: false`, `enabledPlugins` (superpowers, playwright), `skillOverrides`, and the `autoMode` block (see the guard section). Voice dictation is enforced with `language: italian` and `voice.enabled: true`; other `voice` sub-keys such as `mode` are preserved.
+  Enforced settings: `permissions.defaultMode: auto`, `env.CLAUDE_CODE_SUBAGENT_MODEL: sonnet`, the Serena and guard hooks, `statusLine` (ccstatusline), `idleCompaction: false`, `enabledPlugins` (superpowers, playwright), `skillOverrides`, and the `autoMode` block (see the guard section). `language: italian` is also enforced; any local `voice` key is left untouched.
 - Registers the MCP servers in `mcp/servers.json` at user scope via `claude mcp add`. An existing server with a different definition is reported as drift and never overwritten.
 - Backs up anything it replaces to `~/.agent-dotfiles-backups/<YYYYmmdd-HHMMSS>[-N]/` (path preserved relative to `$HOME`). The directory is created only when something is backed up.
 
@@ -106,7 +106,11 @@ Universal rules apply with no action. Run `~/.agent-dotfiles/install.sh --enable
 
 ## Voice dictation
 
-The installer enforces `language: italian` and `voice.enabled: true`. Run `/voice` once if dictation is not active, then hold Space to talk. Voice is not available over SSH.
+The installer enforces only `language: italian`. It does not touch the `voice` setting.
+
+`/voice` records audio on the machine that runs Claude Code. It works only for local sessions: enable it there with `/voice`, then hold Space to talk.
+
+For sessions on remote servers, `/voice` cannot reach your microphone. Dictate on your local PC instead, with a system-wide speech-to-text tool that types into the active window (for example Handy or Speech Note on Linux).
 
 ## Irreversible-operations guard
 

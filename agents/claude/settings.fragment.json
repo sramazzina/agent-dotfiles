@@ -97,9 +97,6 @@
     },
     "idleCompaction": false,
     "language": "italian",
-    "voice": {
-      "enabled": true
-    },
     "enabledPlugins": {
       "superpowers@superpowers-marketplace": true,
       "playwright@claude-plugins-official": true
