@@ -25,13 +25,14 @@ AGENTS.md              neutral universal rules
 profiles/dev.md        neutral development rules
 languages/bash.md      language rules (imported per project)
 languages/java.md      language rules (imported per project)
+hooks/                 guard-irreversible.sh (PreToolUse hook for Bash)
 skills/                skills (serena-query-project)
 mcp/servers.json       neutral MCP manifest (secrets referenced by env-var name only)
 agents/claude/         Claude entry files + settings.fragment.json
 agents/{opencode,pi,goose}/NOTES.md   notes for future adapters
 install.sh             Claude Code installer
 tests/                 installer tests
-docs/                  spec, plan, verification
+docs/                  specs, plans, verification, handoffs
 ```
 
 ## Prerequisites
@@ -52,7 +53,9 @@ The installer is idempotent: re-running with nothing to change prints `unchanged
 
 - Creates the anchor `~/.agent-dotfiles` (symlink to the clone; if the clone is already there it is left as-is). All imports use this anchor.
 - Symlinks `~/.claude/CLAUDE.md`, `~/.claude/profiles/dev.md`, and each skill into `~/.claude/skills/`. `~/.claude/skills/synced` is never touched.
-- Merges `agents/claude/settings.fragment.json` into `~/.claude/settings.json` (a real, local file; a symlinked one is written through to its target). Enforced keys always win (`hooks` is replaced as a whole); seeded keys (`model`, `effortLevel`) are written only when absent. Voice dictation is enforced with `language` (`italian`) and `voice.enabled`; other `voice` sub-keys such as `mode` are preserved. `autoMode` and any other local key are preserved.
+- Merges `agents/claude/settings.fragment.json` into `~/.claude/settings.json` (a real, local file; a symlinked one is written through to its target). Enforced keys always win (`hooks` is replaced as a whole); seeded keys (`model: opus`, `effortLevel: medium`) are written only when absent. `permissions.deny|ask|allow` and `autoMode.soft_deny|allow|hard_deny|environment` are merged as a union with local entries. Any other local key is preserved.
+
+  Enforced settings: `permissions.defaultMode: auto`, `env.CLAUDE_CODE_SUBAGENT_MODEL: sonnet`, the Serena and guard hooks, `statusLine` (ccstatusline), `idleCompaction: false`, `enabledPlugins` (superpowers, playwright), `skillOverrides`, and the `autoMode` block (see the guard section). Voice dictation is enforced with `language: italian` and `voice.enabled: true`; other `voice` sub-keys such as `mode` are preserved.
 - Registers the MCP servers in `mcp/servers.json` at user scope via `claude mcp add`. An existing server with a different definition is reported as drift and never overwritten.
 - Backs up anything it replaces to `~/.agent-dotfiles-backups/<YYYYmmdd-HHMMSS>[-N]/` (path preserved relative to `$HOME`). The directory is created only when something is backed up.
 
@@ -91,6 +94,19 @@ This adds the line `@~/.claude/profiles/dev.md` to `<project>/CLAUDE.local.md` (
 ### New project on an installed server
 
 Universal rules apply with no action. Run `~/.agent-dotfiles/install.sh --enable-dev . [--lang <lang>]...` once in the project. If Claude detects a software project without the dev profile loaded, it says so at session start and offers to run that command, with `--lang` for each language that has a file in `languages/` (never for non-development work).
+
+## Model routing
+
+`agents/claude/CLAUDE.md` sets the routing, and `CLAUDE_CODE_SUBAGENT_MODEL=sonnet` is the fallback for skill-launched subagents:
+
+- The main agent runs on Opus and acts only as architect, analyst, judge and orchestrator. It writes no production or test code inline.
+- Sonnet subagents (`model: "sonnet"`) do development, code review and analysis, documentation research, codebase exploration, and reading and summarizing documents. For reviews, Sonnet reviews the code and Opus only judges the findings.
+- Exception: the final whole-branch review (for example the subagent-driven-development final review) runs on an Opus reviewer subagent by default, unless you say otherwise. Per-task and scoped re-reviews stay on Sonnet.
+- Escalation: when an operation seems to need a more capable model than the routing assigns, the agent asks you first (operation, model, reason). Without a yes it follows the routing. A standing approval counts as a yes.
+
+## Voice dictation
+
+The installer enforces `language: italian` and `voice.enabled: true`. Run `/voice` once if dictation is not active, then hold Space to talk. Voice is not available over SSH.
 
 ## Irreversible-operations guard
 
