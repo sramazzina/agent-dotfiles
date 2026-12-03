@@ -19,7 +19,7 @@ The user wants one repo and one command that configures a machine completely: sy
 4. The agent part can run alone (`--only agents`).
 5. Linux only. Windows stays in issue #35 (out of scope). Supported family: Debian/Ubuntu and derivatives (Mint, DGX OS) with `apt`, on x86_64 and aarch64.
 6. Install both `herdr` and herdr core (`hc`).
-7. Software list (below), including `gh` and `curl`; `dstat` dropped (not in Ubuntu 24.04); Node via nvm (LTS) instead of apt `nodejs`/`npm`; neovim always latest via the user's script; Docker installed only if missing.
+7. Software list (below), including `gh` and `curl`; `dstat` dropped (not in Ubuntu 24.04); Node via nvm (LTS) instead of apt `nodejs`/`npm`; neovim always latest via the user's script; Docker installed only if missing. Added later the same day: `uv` and `bun` (script-installed tools, not apt) and `unzip` (the bun installer needs it).
 8. Rename: GitHub repo `sramazzina/agent-dotfiles` → `sramazzina/dotfiles`; dev clone directory `.../agent-dotfiles` → `.../dotfiles`. The anchor path `~/.agent-dotfiles` does NOT change (it is referenced by `@~/.agent-dotfiles/...` imports in every enabled project's `CLAUDE.local.md` and by the hook path in settings).
 9. Archive the `mydotfiles` GitHub repo after the merge (read-only, not deleted).
 
@@ -97,7 +97,7 @@ Aligning a machine = running `install.sh` (same components). Because every step 
 
 Failure contract (default run): a failing `env` step is reported loudly, the remaining `env` steps still run (same `FAILED=1` pattern as today's installer), then `agents` runs; `agents` fails on its own existing prerequisite checks if `jq` or `claude` are still missing. Exit code 1 if any step failed. The platform gate is the exception: refusal stops the run before `agents` (exit 2).
 
-sudo: when `env` has work that needs root, the installer calls `sudo -v` once up front. If sudo is unavailable or refused, `env` fails loud (no silent skip). Never run third-party user installers (Claude Code, herdr, hc, opencode, nvm) under sudo.
+sudo: when `env` has work that needs root, the installer calls `sudo -v` once up front. If sudo is unavailable or refused, `env` fails loud (no silent skip). Never run third-party user installers (Claude Code, herdr, hc, opencode, nvm, uv, bun) under sudo.
 
 ### Platform gate (env only)
 
@@ -108,7 +108,7 @@ From `/etc/os-release`: `ID` or `ID_LIKE` contains `debian` or `ubuntu`, and `ap
 `packages/apt.txt`, one package per line, comments allowed:
 
 ```
-git jq zip python3 fzf zsh ncdu duf ripgrep fd-find bat ranger zoxide eza
+git jq zip unzip python3 fzf zsh ncdu duf ripgrep fd-find bat ranger zoxide eza
 glances iotop lsof rsync curl
 ```
 
@@ -131,6 +131,8 @@ One file per tool in `tools/<name>.sh`, each defining a detect check and an inst
 | opencode | `~/.opencode/bin/opencode` | `curl -fsSL https://opencode.ai/v2/install \| bash -s -- --no-modify-path` |
 | nvm + Node LTS | `~/.nvm/nvm.sh` | official nvm install script with `PROFILE=/dev/null` (no rc edits), then `nvm install --lts` |
 | neovim | always run on install (not on `--check` / `--dry-run`) | `tools/install-nvim.sh --remove-apt` (imported from mydotfiles, translated; no `--deps`, apt list covers it). The script exits early when latest is installed; it uses `GITHUB_TOKEN` from the environment if set (rate limit). `--check` reports only present/missing (no network) |
+| uv | `~/.local/bin/uv` | `curl -LsSf https://astral.sh/uv/install.sh \| env UV_NO_MODIFY_PATH=1 sh` (as user, no rc edits) |
+| bun | `~/.bun/bin/bun` | `curl -fsSL https://bun.sh/install \| bash` (as user; must not edit `~/.zshrc`, which already holds the guarded bun lines) |
 | lazygit | `command -v lazygit` | GitHub release asset for the arch (not in Ubuntu 24.04 apt) |
 | lazydocker | `command -v lazydocker` | GitHub release asset for the arch |
 | procs | `command -v procs` | GitHub release asset for the arch (not in apt) |

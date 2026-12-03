@@ -17,7 +17,7 @@
 - `--only agents` must behave exactly like today's `install.sh` (all existing tests green, unchanged assertions).
 - Idempotent: a second run logs only `unchanged:` lines for env items; `--check` after a run exits 0.
 - Never print, copy or commit secret values; the `.zshrc` report lists variable NAMES only, from a static parse (never `source`).
-- Third-party user installers (Claude Code, herdr, herdr core, opencode, nvm) never run under sudo. Root work goes through `env_sudo`, which calls `sudo -v` once.
+- Third-party user installers (Claude Code, herdr, herdr core, opencode, nvm, uv, bun) never run under sudo. Root work goes through `env_sudo`, which calls `sudo -v` once.
 - Third-party apt sources use `UBUNTU_CODENAME` from os-release when set, else `VERSION_CODENAME`.
 - Backups of replaced files go to the existing `~/.agent-dotfiles-backups/<ts>/` mechanism (`backup_path` / `link_to`).
 - Anchor `~/.agent-dotfiles` and backup dir name do not change.
@@ -105,7 +105,7 @@
 ### Task 4: apt packages
 
 **Files:**
-- Create: `packages/apt.txt` (exact list: `git jq zip python3 fzf zsh ncdu duf ripgrep fd-find bat ranger zoxide eza glances iotop lsof rsync curl`, one per line, `#` comments allowed)
+- Create: `packages/apt.txt` (exact list: `git jq zip unzip python3 fzf zsh ncdu duf ripgrep fd-find bat ranger zoxide eza glances iotop lsof rsync curl`, one per line, `#` comments allowed)
 - Modify: `lib/env.sh`
 - Test: `tests/test_env_apt.sh`
 
@@ -141,10 +141,10 @@
 - [ ] **Step 2–4:** FAIL → implement → PASS (`bash tests/run.sh`).
 - [ ] **Step 5: Commit** `feat(env): gh and docker repositories`
 
-### Task 6: Tools with script installers, nvm/Node, neovim
+### Task 6: Tools with script installers (incl. uv, bun), nvm/Node, neovim
 
 **Files:**
-- Create: `tools/claude.sh`, `tools/herdr.sh`, `tools/herdr-core.sh`, `tools/opencode.sh`, `tools/nvm.sh`, `tools/neovim.sh`
+- Create: `tools/claude.sh`, `tools/herdr.sh`, `tools/herdr-core.sh`, `tools/opencode.sh`, `tools/nvm.sh`, `tools/neovim.sh`, `tools/uv.sh`, `tools/bun.sh`
 - Create: `tools/install-nvim.sh` (copy of `/home/sramazzina/work/sramazzina/mydotfiles/nvim/install-nvim.sh`, comments/messages/usage translated to English, logic unchanged)
 - Modify: `lib/env.sh` (sources `tools/*.sh`, ordered list `ENV_TOOLS`)
 - Test: `tests/test_env_tools.sh`
@@ -156,14 +156,17 @@
   - herdr: `~/.local/bin/herdr`; `curl -fsSL https://herdr.dev/install.sh | sh`.
   - herdr_core: `~/.local/bin/herdr-core`; `curl -fsSL https://releases.herdr.dev/core/install.sh | sh`.
   - opencode: `~/.opencode/bin/opencode`; `curl -fsSL https://opencode.ai/v2/install | bash -s -- --no-modify-path`.
+  - uv: `~/.local/bin/uv`; `curl -LsSf https://astral.sh/uv/install.sh | env UV_NO_MODIFY_PATH=1 sh`.
+  - bun: `~/.bun/bin/bun`; `curl -fsSL https://bun.sh/install | bash`. The builder reads the current bun install script and prevents its shell rc edits (`~/.zshrc` may be the repo link; the repo `.zshrc` already holds guarded bun lines), and records how in the tool file header.
   - nvm: `ok` if `~/.nvm/nvm.sh` exists AND `nvm ls --no-colors lts/*` shows an installed LTS (run in a `bash -c` that sources nvm.sh); apply: official nvm install script with `PROFILE=/dev/null`, then `nvm install --lts`. If the apt `nodejs` package is installed, status is `drift` with detail `apt nodejs also installed` (report only; the apt package is not removed).
   - neovim: status `ok` if `nvim` resolves, else `missing` (no network in status); apply runs `env_sudo`-free `"$REPO_ROOT/tools/install-nvim.sh" --remove-apt` (the script calls sudo itself) on EVERY real run (not on `--check`/`--dry-run`), even when status is `ok`.
-- `ENV_TOOLS=(claude herdr herdr-core opencode nvm neovim lazygit lazydocker procs)` (last three come in Task 7).
+- `ENV_TOOLS=(claude herdr herdr-core opencode uv bun nvm neovim lazygit lazydocker procs)` (last three come in Task 7).
 - Tests stub tool installers through the `curl` shim: knob `SHIM_CURL_BODY` (script text printed for any URL); a run that makes the installer create the expected file proves the pipe works.
 
 - [ ] **Step 1: Write failing tests**
   - `test_tools_skip_when_present` (create the four detect files + `.nvm/nvm.sh` + nvim shim → no `curl` for those URLs; `unchanged:` lines).
-  - `test_tool_install_never_sudo` (all missing → `calls.log` has no `sudo` line containing `claude.ai`, `herdr.dev`, `opencode.ai`, `nvm-sh`).
+  - `test_tool_install_never_sudo` (all missing → `calls.log` has no `sudo` line containing `claude.ai`, `herdr.dev`, `opencode.ai`, `nvm-sh`, `astral.sh`, `bun.sh`).
+  - `test_bun_does_not_touch_zshrc` (`~/.zshrc` is a symlink to a temp file; bun missing; the stubbed installer behaves like the real one on rc files → the target file is unchanged after the run).
   - `test_opencode_no_modify_path` (curl call line for opencode followed by `--no-modify-path` in the recorded bash args).
   - `test_neovim_runs_every_real_run_not_check` (`install-nvim.sh` replaced via `NVIM_SCRIPT` override with a recorder: called once on a real run with `--remove-apt`; not called with `--check` or `--dry-run`).
   - `test_nvm_drift_when_apt_nodejs` (`SHIM_INSTALLED` includes `nodejs`, nvm present → `--check` shows `drift: tool_nvm (apt nodejs also installed)`).
