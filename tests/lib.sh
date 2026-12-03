@@ -4,6 +4,8 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 fail() { echo "  ASSERT: $*" >&2; return 1; }
 
 setup_home() {
+  # never let the host token reach shims or logs; tests that need one set it inline
+  unset GITHUB_TOKEN
   TEST_HOME="$(mktemp -d)"
   export HOME="$TEST_HOME" TEST_HOME
   echo '{}' > "$HOME/.claude.json"

@@ -4,7 +4,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib_env.sh"
 # served by the curl shim through SHIM_CURL_MAP (file of "URL-regex<TAB>fixture-path" lines).
 
 env_ready() {
-  unset GITHUB_TOKEN; setup_home; setup_env_shims; write_os_release "$@"
+  setup_home; setup_env_shims; write_os_release "$@"
   : > "$APT_SOURCES_DIR/github-cli.list"
   make_tools_ok
   rm -f "$TEST_HOME/bin/lazygit" "$TEST_HOME/bin/lazydocker" "$TEST_HOME/bin/procs"
@@ -156,4 +156,14 @@ test_release_check_mode_reports_missing() {
   assert_eq 1 "$RC" "check not aligned"
   assert_contains "$OUT" "missing: tool_lazygit" "missing lazygit"
   assert_not_contains "$(calls)" "github.com" "check does no network"
+}
+
+test_host_github_token_never_reaches_calls_log() {
+  export GITHUB_TOKEN=sentinel-not-a-secret
+  setup_home; setup_env_shims; write_os_release ubuntu debian noble
+  make_repos_ok
+  rm -rf "$HOME/.nvm"
+  SHIM_CURL_API_BODY='{"tag_name":"v9.9.9"}' SHIM_INSTALLED="$(all_pkgs) gh" run_install_clean_path
+  assert_contains "$(calls)" "api.github.com/repos/nvm-sh/nvm" "nvm API was called"
+  assert_not_contains "$(calls)" "sentinel-not-a-secret" "token leaked into calls.log"
 }
