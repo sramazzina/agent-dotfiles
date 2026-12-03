@@ -1,7 +1,7 @@
 # Env-component test helpers. Sourced by env tests after tests/lib.sh and setup_home.
 # Shims record "<name> <args>" in $TEST_HOME/calls.log and never touch the real system.
 # Knobs (exported before run_install): SHIM_UNAME (default x86_64), SHIM_INSTALLED (space list,
-# dpkg-query), SHIM_CURL_BODY/SHIM_CURL_MATCH (curl installer text, optional URL substring filter), SHIM_CURL_API_BODY (JSON for api.github.com URLs), SHIM_CURL_MAP (URL-regex<TAB>fixture-path file; unmapped URLs exit 22), SHIM_NO_UNIVERSE (1: apt-cache policy shows no universe), SHIM_FAIL (space list of shim names that exit 1).
+# dpkg-query), SHIM_CURL_BODY/SHIM_CURL_MATCH (curl installer text, optional URL substring filter), SHIM_CURL_API_BODY (JSON for api.github.com URLs), SHIM_CURL_MAP (URL-regex<TAB>fixture-path file; unmapped URLs exit 22), SHIM_NO_UNIVERSE (1: apt-cache policy shows no universe), SHIM_FAIL (space list of shim names that exit 1), SHIM_LOGIN_SHELL (shell field of the getent shim, default /usr/bin/zsh).
 
 setup_env_shims() {
   local name
@@ -39,6 +39,9 @@ case "$name" in
     case " \$* " in *" -o "*) ;; *)
       case "\$*" in *api.github.com*) [ -z "\${SHIM_CURL_API_BODY:-}" ] || printf '%s\n' "\$SHIM_CURL_API_BODY" ;;
       *"\${SHIM_CURL_MATCH:-}"*) [ -z "\${SHIM_CURL_BODY:-}" ] || printf '%s\n' "\$SHIM_CURL_BODY" ;; esac ;; esac ;;
+  getent)
+    # login shell of the user: SHIM_LOGIN_SHELL (default zsh)
+    echo "user:x:1000:1000::/home/user:\${SHIM_LOGIN_SHELL:-/usr/bin/zsh}" ;;
   uname)
     if [ "\${1:-}" = "-m" ]; then echo "\${SHIM_UNAME:-x86_64}"; else exec /usr/bin/uname "\$@"; fi ;;
   apt-cache)
@@ -95,6 +98,15 @@ make_repos_ok() {
   printf '#!/bin/sh\n' > "$TEST_HOME/bin/docker"; chmod +x "$TEST_HOME/bin/docker"
 }
 
+# Makes the shell items report ok: oh-my-zsh, both plugins, the theme link and the ~/.zshrc link.
+make_shell_ok() {
+  local custom="${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}"
+  mkdir -p "$HOME/.oh-my-zsh" "$custom/plugins/zsh-autosuggestions" "$custom/plugins/zsh-syntax-highlighting" "$custom/themes"
+  : > "$HOME/.oh-my-zsh/oh-my-zsh.sh"
+  ln -sfn "$REPO_ROOT/shell/zsh/themes/robbyrussell.zsh-theme" "$custom/themes/robbyrussell.zsh-theme"
+  ln -sfn "$REPO_ROOT/shell/zsh/.zshrc" "$HOME/.zshrc"
+}
+
 # Makes every tool item report ok: detect files of the script-installed tools, an nvm stub with an
 # installed LTS, and an nvim shim. Called by make_repos_ok.
 make_tools_ok() {
@@ -102,6 +114,7 @@ make_tools_ok() {
   : > "$HOME/.local/bin/claude"; : > "$HOME/.local/bin/herdr"; : > "$HOME/.local/bin/herdr-core"
   : > "$HOME/.local/bin/uv"; : > "$HOME/.opencode/bin/opencode"; : > "$HOME/.bun/bin/bun"
   printf 'nvm() { echo "lts/iron -> v20.18.0"; }\n' > "$HOME/.nvm/nvm.sh"
+  make_shell_ok
   local t
   for t in nvim lazygit lazydocker procs; do
     printf '#!/bin/sh\n' > "$TEST_HOME/bin/$t"; chmod +x "$TEST_HOME/bin/$t"

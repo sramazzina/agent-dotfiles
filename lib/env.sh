@@ -263,6 +263,113 @@ docker_apply() {
   log "note: log out and in again for the docker group"
 }
 
+# --- shell: oh-my-zsh, plugins, theme, ~/.zshrc, login shell ---
+
+ZSH_PLUGINS=(zsh-autosuggestions zsh-syntax-highlighting)
+
+zsh_custom_dir() { printf '%s' "${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}"; }
+
+oh_my_zsh_status() {
+  if [ -e "$HOME/.oh-my-zsh/oh-my-zsh.sh" ]; then echo ok; else echo missing; fi
+}
+
+# The unattended installer may write a template ~/.zshrc even with KEEP_ZSHRC=yes when none exists.
+# Such a template is ours to remove: the zshrc item must see the user's original state (none).
+oh_my_zsh_apply() {
+  local had_zshrc=0
+  if [ -e "$HOME/.zshrc" ] || [ -L "$HOME/.zshrc" ]; then had_zshrc=1; fi
+  ( set -o pipefail
+    curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh \
+      | RUNZSH=no CHSH=no KEEP_ZSHRC=yes sh ) || return 1
+  if [ "$had_zshrc" = 0 ] && [ -f "$HOME/.zshrc" ] && [ ! -L "$HOME/.zshrc" ]; then
+    rm -f "$HOME/.zshrc" || return 1
+  fi
+}
+
+# Prints the plugins that are not cloned yet, one per line.
+zsh_plugins_missing() {
+  local name dir
+  dir="$(zsh_custom_dir)/plugins"
+  for name in "${ZSH_PLUGINS[@]}"; do
+    [ -d "$dir/$name" ] || printf '%s\n' "$name"
+  done
+}
+
+zsh_plugins_status() {
+  local missing
+  missing="$(zsh_plugins_missing | tr '\n' ' ')"
+  missing="${missing% }"
+  if [ -z "$missing" ]; then echo ok; else echo "missing $missing"; fi
+}
+
+zsh_plugins_apply() {
+  local name dir
+  dir="$(zsh_custom_dir)/plugins"
+  mkdir -p "$dir" || return 1
+  for name in $(zsh_plugins_missing); do
+    git clone --depth 1 "https://github.com/zsh-users/$name" "$dir/$name" || return 1
+  done
+}
+
+zsh_theme_link() { printf '%s' "$(zsh_custom_dir)/themes/robbyrussell.zsh-theme"; }
+
+zsh_theme_status() {
+  local link
+  link="$(zsh_theme_link)"
+  if [ -L "$link" ] && [ "$(readlink "$link")" = "$REPO_ROOT/shell/zsh/themes/robbyrussell.zsh-theme" ]; then
+    echo ok
+  elif [ -e "$link" ] || [ -L "$link" ]; then
+    echo drift
+  else
+    echo missing
+  fi
+}
+
+zsh_theme_apply() {
+  link_to "$(zsh_theme_link)" "$REPO_ROOT/shell/zsh/themes/robbyrussell.zsh-theme"
+  [ "$FAILED" = 0 ]
+}
+
+zshrc_status() {
+  if [ -L "$HOME/.zshrc" ] && [ "$(readlink "$HOME/.zshrc")" = "$REPO_ROOT/shell/zsh/.zshrc" ]; then
+    echo ok
+  elif [ -e "$HOME/.zshrc" ] || [ -L "$HOME/.zshrc" ]; then
+    echo drift
+  else
+    echo missing
+  fi
+}
+
+zshrc_apply() {
+  link_to "$HOME/.zshrc" "$REPO_ROOT/shell/zsh/.zshrc"
+  [ "$FAILED" = 0 ]
+}
+
+# Static parse of an old zshrc (never sourced): prints the names of variables it exports that the
+# repo zshrc does not assign, as one note line. Names only, never values. Follows a symlink.
+report_dropped_exports() {
+  local old="$1" new="$REPO_ROOT/shell/zsh/.zshrc" resolved name names=""
+  resolved="$(readlink -f "$old" 2>/dev/null)" || return 0
+  [ -f "$resolved" ] && [ -r "$resolved" ] || return 0
+  while IFS= read -r name; do
+    grep -Eq "^[[:space:]]*(export[[:space:]]+)?$name=" "$new" || names="$names $name"
+  done < <(sed -nE 's/^[[:space:]]*export[[:space:]]+([A-Za-z_][A-Za-z0-9_]*)=.*/\1/p' "$resolved" | awk '!seen[$0]++')
+  [ -z "$names" ] || log "note: move to ~/.config/exports/:$names"
+  return 0
+}
+
+login_shell_status() {
+  local shell
+  shell="$(getent passwd "${USER:-$(id -un)}" 2>/dev/null | cut -d: -f7)" || true
+  case "$shell" in */zsh) echo ok ;; *) echo missing ;; esac
+}
+
+login_shell_apply() {
+  local zsh_path
+  zsh_path="$(command -v zsh)" || { log "failed: login_shell (zsh not found)"; return 1; }
+  env_sudo chsh -s "$zsh_path" "${USER:-$(id -un)}"
+}
+
 env_main() {
   env_platform_gate || return 2
   env_load_tools
@@ -273,5 +380,12 @@ env_main() {
   env_step docker
   local name
   for name in "${ENV_TOOLS[@]}"; do env_step "tool_${name//-/_}"; done
+  env_step oh_my_zsh
+  env_step zsh_plugins
+  env_step zsh_theme
+  # before the zshrc item replaces it, in every mode (real, --dry-run, --check)
+  if [ "$(zshrc_status)" != ok ]; then report_dropped_exports "$HOME/.zshrc"; fi
+  env_step zshrc
+  env_step login_shell
   return 0
 }

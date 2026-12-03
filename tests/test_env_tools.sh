@@ -77,7 +77,8 @@ esac'
   SHELL=/usr/bin/zsh SHIM_CURL_MATCH=bun.sh SHIM_CURL_BODY="$body" run_tools
   assert_eq "# guarded bun lines live here" "$(cat "$target")" "zshrc target unchanged"
   assert_eq "# bashrc" "$(cat "$HOME/.bashrc")" "bashrc unchanged"
-  assert_symlink_to "$HOME/.zshrc" "$target"
+  # the zshrc item then replaces the user's link; the old link (and its target) survive in the backup
+  assert_symlink_to "$(ls -d "$HOME"/.agent-dotfiles-backups/*/)/.zshrc" "$target"
   [ -e "$HOME/.bun/bin/bun" ] || fail "bun must land in the real HOME"
   assert_contains "$OUT" "changed: tool_bun" "bun changed"
 }
