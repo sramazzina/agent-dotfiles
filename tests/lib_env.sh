@@ -1,7 +1,7 @@
 # Env-component test helpers. Sourced by env tests after tests/lib.sh and setup_home.
 # Shims record "<name> <args>" in $TEST_HOME/calls.log and never touch the real system.
 # Knobs (exported before run_install): SHIM_UNAME (default x86_64), SHIM_INSTALLED (space list,
-# dpkg-query), SHIM_CURL_BODY/SHIM_CURL_MATCH (curl installer text, optional URL substring filter), SHIM_CURL_API_BODY (JSON for api.github.com URLs), SHIM_NO_UNIVERSE (1: apt-cache policy shows no universe), SHIM_FAIL (space list of shim names that exit 1).
+# dpkg-query), SHIM_CURL_BODY/SHIM_CURL_MATCH (curl installer text, optional URL substring filter), SHIM_CURL_API_BODY (JSON for api.github.com URLs), SHIM_CURL_MAP (URL-regex<TAB>fixture-path file; unmapped URLs exit 22), SHIM_NO_UNIVERSE (1: apt-cache policy shows no universe), SHIM_FAIL (space list of shim names that exit 1).
 
 setup_env_shims() {
   local name
@@ -16,6 +16,24 @@ echo "$name \$*" >> "$TEST_HOME/calls.log"
 case " \${SHIM_FAIL:-} " in *" $name "*) exit 1 ;; esac
 case "$name" in
   curl)
+    # SHIM_CURL_MAP: file of "URL-regex<TAB>fixture-path" lines. A matching URL is served from the
+    # fixture (written to the -o file, else stdout); an unmapped URL fails like a 404 (exit 22).
+    if [ -n "\${SHIM_CURL_MAP:-}" ]; then
+      out=""; url=""; prev=""
+      for a in "\$@"; do
+        [ "\$prev" != "-o" ] || out="\$a"
+        case "\$a" in http://*|https://*) url="\$a" ;; esac
+        prev="\$a"
+      done
+      while IFS=\$'\t' read -r re file; do
+        [ -n "\$re" ] || continue
+        if printf '%s' "\$url" | grep -Eq "\$re"; then
+          if [ -n "\$out" ]; then cp "\$file" "\$out"; else cat "\$file"; fi
+          exit 0
+        fi
+      done < "\$SHIM_CURL_MAP"
+      exit 22
+    fi
     # SHIM_CURL_BODY: installer text printed for any URL (or only URLs containing SHIM_CURL_MATCH),
     # unless the call writes a file (-o)
     case " \$* " in *" -o "*) ;; *)
@@ -84,5 +102,8 @@ make_tools_ok() {
   : > "$HOME/.local/bin/claude"; : > "$HOME/.local/bin/herdr"; : > "$HOME/.local/bin/herdr-core"
   : > "$HOME/.local/bin/uv"; : > "$HOME/.opencode/bin/opencode"; : > "$HOME/.bun/bin/bun"
   printf 'nvm() { echo "lts/iron -> v20.18.0"; }\n' > "$HOME/.nvm/nvm.sh"
-  printf '#!/bin/sh\n' > "$TEST_HOME/bin/nvim"; chmod +x "$TEST_HOME/bin/nvim"
+  local t
+  for t in nvim lazygit lazydocker procs; do
+    printf '#!/bin/sh\n' > "$TEST_HOME/bin/$t"; chmod +x "$TEST_HOME/bin/$t"
+  done
 }

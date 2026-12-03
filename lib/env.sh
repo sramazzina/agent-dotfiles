@@ -97,7 +97,7 @@ env_step() {
 
 # --- script-installed tools: tools/<name>.sh, each defining tool_<name>_status/_apply ('-' becomes '_') ---
 
-ENV_TOOLS=(claude herdr herdr-core opencode uv bun nvm neovim)
+ENV_TOOLS=(claude herdr herdr-core opencode uv bun nvm neovim lazygit lazydocker procs)
 
 env_load_tools() {
   local name
