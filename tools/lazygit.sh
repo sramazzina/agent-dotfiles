@@ -5,7 +5,7 @@
 #   Checksums: asset "checksums.txt", lines "<sha256>  <asset name>".
 
 tool_lazygit_status() {
-  if command -v lazygit >/dev/null 2>&1; then echo ok; else echo missing; fi
+  if [ -x "$HOME/.local/bin/lazygit" ] || command -v lazygit >/dev/null 2>&1; then echo ok; else echo missing; fi
 }
 
 tool_lazygit_apply() {

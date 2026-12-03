@@ -97,7 +97,7 @@ env_step() {
 
 # --- script-installed tools: tools/<name>.sh, each defining tool_<name>_status/_apply ('-' becomes '_') ---
 
-ENV_TOOLS=(claude herdr herdr-core opencode uv bun nvm neovim lazygit lazydocker procs)
+ENV_TOOLS=(claude herdr herdr-core opencode uv serena bun nvm neovim lazygit lazydocker procs)
 
 env_load_tools() {
   local name
@@ -379,7 +379,28 @@ login_shell_apply() {
   env_sudo chsh -s "$zsh_path" "${USER:-$(id -un)}"
 }
 
+# Prepends <dir> to PATH unless it is already there.
+path_prepend() {
+  case ":$PATH:" in *":$1:"*) ;; *) PATH="$1:$PATH" ;; esac
+}
+
+# Puts the bin dir of the nvm default Node on PATH for this run (so that agents finds node and npx).
+# Resolved offline: nvm.sh is sourced in a subshell and `nvm which default` prints the node binary.
+# Never fails the run: no nvm, no default alias or an odd answer just leaves PATH alone.
+env_path_nvm() {
+  local node
+  [ -r "$HOME/.nvm/nvm.sh" ] || return 0
+  node="$(NVM_DIR="$HOME/.nvm" bash -c '. "$NVM_DIR/nvm.sh" >/dev/null 2>&1; nvm which default' 2>/dev/null | tail -n 1)" || true
+  [ -n "$node" ] && [ -x "$node" ] || return 0
+  path_prepend "$(dirname "$node")"
+}
+
 env_main() {
+  # The installers drop binaries here; a fresh login shell may not have the dirs on PATH yet.
+  # Not done by agents_main, so `--only agents` keeps its original behavior.
+  path_prepend "$HOME/.bun/bin"
+  path_prepend "$HOME/.opencode/bin"
+  path_prepend "$HOME/.local/bin"
   env_platform_gate || return 2
   env_load_tools
   env_step apt_universe
@@ -388,7 +409,10 @@ env_main() {
   env_step gh_cli
   env_step docker
   local name
-  for name in "${ENV_TOOLS[@]}"; do env_step "tool_${name//-/_}"; done
+  for name in "${ENV_TOOLS[@]}"; do
+    env_step "tool_${name//-/_}"
+    if [ "$name" = nvm ]; then env_path_nvm; fi
+  done
   env_step oh_my_zsh
   env_step zsh_plugins
   env_step zsh_theme

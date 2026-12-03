@@ -5,7 +5,7 @@
 #   Checksums: asset "checksums.txt", lines "<sha256>  <asset name>".
 
 tool_lazydocker_status() {
-  if command -v lazydocker >/dev/null 2>&1; then echo ok; else echo missing; fi
+  if [ -x "$HOME/.local/bin/lazydocker" ] || command -v lazydocker >/dev/null 2>&1; then echo ok; else echo missing; fi
 }
 
 tool_lazydocker_apply() {

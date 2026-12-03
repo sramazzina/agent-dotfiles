@@ -5,7 +5,7 @@
 #   Checksums: none published, so only download and extract errors fail.
 
 tool_procs_status() {
-  if command -v procs >/dev/null 2>&1; then echo ok; else echo missing; fi
+  if [ -x "$HOME/.local/bin/procs" ] || command -v procs >/dev/null 2>&1; then echo ok; else echo missing; fi
 }
 
 tool_procs_apply() {

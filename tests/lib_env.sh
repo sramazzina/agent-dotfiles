@@ -113,6 +113,8 @@ make_tools_ok() {
   mkdir -p "$HOME/.local/bin" "$HOME/.opencode/bin" "$HOME/.bun/bin" "$HOME/.nvm"
   : > "$HOME/.local/bin/claude"; : > "$HOME/.local/bin/herdr"; : > "$HOME/.local/bin/herdr-core"
   : > "$HOME/.local/bin/uv"; : > "$HOME/.opencode/bin/opencode"; : > "$HOME/.bun/bin/bun"
+  local b
+  for b in serena serena-hooks; do printf '#!/bin/sh\n' > "$HOME/.local/bin/$b"; chmod +x "$HOME/.local/bin/$b"; done
   printf 'nvm() { echo "lts/iron -> v20.18.0"; }\n' > "$HOME/.nvm/nvm.sh"
   make_shell_ok
   local t
@@ -194,10 +196,21 @@ SHIM
     "$TEST_HOME" "$TEST_HOME" "$TEST_HOME" > "$TEST_HOME/nvim-script"
   # installer bodies (run by sh/bash with the real HOME of the test)
   fx_installer() { printf '%s\n' "$2" > "$fx/$1"; }
-  fx_installer claude 'mkdir -p "$HOME/.local/bin"; : > "$HOME/.local/bin/claude"'
+  # claude: an executable stub (agents runs `claude auth status` and `claude mcp add`)
+  fx_installer claude 'mkdir -p "$HOME/.local/bin"; printf "#!/bin/sh\nexit 0\n" > "$HOME/.local/bin/claude"; chmod +x "$HOME/.local/bin/claude"'
   fx_installer herdr 'mkdir -p "$HOME/.local/bin"; : > "$HOME/.local/bin/herdr"'
   fx_installer herdr-core 'mkdir -p "$HOME/.local/bin"; : > "$HOME/.local/bin/herdr-core"'
-  fx_installer uv 'mkdir -p "$HOME/.local/bin"; : > "$HOME/.local/bin/uv"; : > "$HOME/.local/bin/uvx"; chmod +x "$HOME/.local/bin/uvx"'
+  # uv: a script that records its args; `uv tool install` creates serena and serena-hooks
+  fx_installer uv 'mkdir -p "$HOME/.local/bin"
+cat > "$HOME/.local/bin/uv" <<"UVSHIM"
+#!/bin/sh
+echo "uv $*" >> "$TEST_HOME/calls.log"
+if [ "$1 $2" = "tool install" ]; then
+  for b in serena serena-hooks; do printf "#!/bin/sh\n" > "$HOME/.local/bin/$b"; chmod +x "$HOME/.local/bin/$b"; done
+fi
+exit 0
+UVSHIM
+chmod +x "$HOME/.local/bin/uv"; : > "$HOME/.local/bin/uvx"; chmod +x "$HOME/.local/bin/uvx"'
   fx_installer opencode 'mkdir -p "$HOME/.opencode/bin"; : > "$HOME/.opencode/bin/opencode"'
   fx_installer bun 'mkdir -p "$HOME/.bun/bin"; : > "$HOME/.bun/bin/bun"'
   fx_installer nvm 'mkdir -p "$HOME/.nvm"; printf "nvm() { echo \"lts/iron -> v20.18.0\"; }\n" > "$HOME/.nvm/nvm.sh"'

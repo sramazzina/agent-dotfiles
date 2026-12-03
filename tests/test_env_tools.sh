@@ -184,3 +184,52 @@ test_nvm_drift_real_run_reports_without_installing() {
   assert_not_contains "$(calls)" "nvm-sh" "installer not called"
   assert_not_contains "$(calls)" "api.github.com" "no api call"
 }
+
+# A uv shim that records its arguments and, on `uv tool install`, creates serena and serena-hooks.
+fx_uv_shim() {
+  mkdir -p "$HOME/.local/bin"
+  cat > "$HOME/.local/bin/uv" <<'UV'
+#!/bin/sh
+echo "uv $*" >> "$TEST_HOME/calls.log"
+if [ "$1 $2" = "tool install" ]; then
+  for b in serena serena-hooks; do printf '#!/bin/sh\n' > "$HOME/.local/bin/$b"; chmod +x "$HOME/.local/bin/$b"; done
+fi
+exit 0
+UV
+  chmod +x "$HOME/.local/bin/uv"
+}
+
+test_serena_skip_when_present() {
+  env_ready ubuntu debian noble; make_tools_ok
+  fx_uv_shim
+  run_tools
+  assert_contains "$OUT" "unchanged: tool_serena" "unchanged"
+  assert_not_contains "$(calls)" "uv tool install" "uv not called"
+}
+
+test_serena_installs_via_uv_never_sudo() {
+  env_ready ubuntu debian noble; make_tools_ok
+  fx_uv_shim
+  rm -f "$HOME/.local/bin/serena" "$HOME/.local/bin/serena-hooks"
+  run_tools
+  assert_contains "$OUT" "changed: tool_serena" "changed"
+  assert_contains "$(calls)" "uv tool install --python 3.13 --prerelease allow serena-agent" "uv args"
+  assert_not_contains "$(grep '^sudo ' "$TEST_HOME/calls.log" || true)" "uv" "never sudo"
+  [ -x "$HOME/.local/bin/serena" ] && [ -x "$HOME/.local/bin/serena-hooks" ] || fail "binaries not created"
+}
+
+test_serena_missing_when_only_one_binary() {
+  env_ready ubuntu debian noble; make_tools_ok
+  rm -f "$HOME/.local/bin/serena-hooks"
+  run_tools --check
+  assert_contains "$OUT" "missing: tool_serena" "both binaries are needed"
+}
+
+test_serena_failure_reported() {
+  env_ready ubuntu debian noble; make_tools_ok
+  printf '#!/bin/sh\nexit 1\n' > "$HOME/.local/bin/uv"; chmod +x "$HOME/.local/bin/uv"
+  rm -f "$HOME/.local/bin/serena"
+  run_tools
+  assert_eq 1 "$RC" "rc"
+  assert_contains "$OUT" "failed: tool_serena" "failed"
+}

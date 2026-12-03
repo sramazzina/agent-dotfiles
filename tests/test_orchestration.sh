@@ -105,13 +105,17 @@ test_second_run_quiet() {
   # state read back by getent). Not stateful: apt_universe (ok from the start).
   bare_machine
   setup_stateful_shims
-  export SHIM_LOGIN_SHELL=/bin/bash PATH_LOCAL_BIN=1
-  # serena and serena-hooks are agent prerequisites that no env item installs: stubbed here (as in test_check.sh)
-  local t
-  for t in serena serena-hooks; do printf '#!/bin/sh\n' > "$TEST_HOME/bin/$t"; chmod +x "$TEST_HOME/bin/$t"; done
+  export SHIM_LOGIN_SHELL=/bin/bash
+  # The fresh-machine case: ~/.local/bin is NOT on the starting PATH, and no claude exists anywhere (the
+  # setup_home stub is removed and the host's own claude is hidden). The claude installer creates
+  # ~/.local/bin/claude and the uv installer's shim creates serena and serena-hooks; env must put the
+  # user bin dirs on PATH itself, or agents reports them missing and the release tools reinstall.
+  rm -f "$TEST_HOME/bin/claude"
+  export EXTRA_HIDDEN="claude uv uvx serena serena-hooks"
   run_full_clean
   assert_eq 0 "$RC" "first run rc"
-  local items="apt_universe apt_packages local_bin_links gh_cli docker tool_claude tool_herdr tool_herdr_core tool_opencode tool_uv tool_bun tool_nvm tool_neovim tool_lazygit tool_lazydocker tool_procs oh_my_zsh zsh_plugins zsh_theme zshrc login_shell" i
+  assert_not_contains "$OUT" "missing: " "no prerequisite missing in run 1 (user bin dirs are on PATH)"
+  local items="apt_universe apt_packages local_bin_links gh_cli docker tool_claude tool_herdr tool_herdr_core tool_opencode tool_uv tool_serena tool_bun tool_nvm tool_neovim tool_lazygit tool_lazydocker tool_procs oh_my_zsh zsh_plugins zsh_theme zshrc login_shell" i
   for i in $items; do
     case "$i" in apt_universe) continue ;; esac   # already ok on a bare Ubuntu: nothing to apply
     assert_contains "$OUT" "changed: $i" "run 1 applied $i"
@@ -140,4 +144,40 @@ JSON
   run_full_clean --check
   assert_eq 0 "$RC" "--check after a run"
   assert_contains "$OUT" "aligned" "check says aligned"
+}
+
+test_nvm_node_on_path_for_agents() {
+  # node and npx come from the nvm default version: env puts its bin dir on PATH for the agents component.
+  bare_machine
+  make_repos_ok
+  mkdir -p "$HOME/.nvm/node/bin"
+  printf '#!/bin/sh\n' > "$HOME/.nvm/node/bin/node"; cp "$HOME/.nvm/node/bin/node" "$HOME/.nvm/node/bin/npx"
+  chmod +x "$HOME/.nvm/node/bin/node" "$HOME/.nvm/node/bin/npx"
+  cat > "$HOME/.nvm/nvm.sh" <<'NVM'
+nvm() {
+  case "$1 $2" in
+    "which default") echo "$HOME/.nvm/node/bin/node" ;;
+    *) echo "lts/iron -> v20.18.0" ;;
+  esac
+}
+NVM
+  SHIM_INSTALLED="$(all_pkgs) gh" EXTRA_HIDDEN="node npx" run_full_clean --check
+  assert_not_contains "$OUT" "missing: node" "node found through the nvm default"
+  assert_not_contains "$OUT" "missing: npx" "npx found through the nvm default"
+  # control: without the nvm bin dir the same run reports node missing
+  rm -rf "$HOME/.nvm/node"
+  SHIM_INSTALLED="$(all_pkgs) gh" EXTRA_HIDDEN="node npx" run_full_clean --check
+  assert_contains "$OUT" "missing: node" "control: node missing without it"
+}
+
+test_env_user_bin_dirs_on_path_without_duplicates() {
+  # env_main prepends the user bin dirs once, even when one is already on PATH
+  local out
+  setup_home
+  out="$(PATH="$HOME/.bun/bin:/usr/bin" bash -c '
+    REPO_ROOT="$1"; DRY_RUN=0; CHECK=0; FAILED=0
+    source "$REPO_ROOT/lib/common.sh"; source "$REPO_ROOT/lib/env.sh"
+    OS_RELEASE_FILE=/nonexistent; env_main >/dev/null 2>&1 || true
+    printf "%s" "$PATH"' _ "$REPO_ROOT")"
+  assert_eq "$HOME/.local/bin:$HOME/.opencode/bin:$HOME/.bun/bin:/usr/bin" "$out" "PATH after env_main"
 }
