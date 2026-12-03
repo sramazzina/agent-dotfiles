@@ -4,29 +4,29 @@ env_ready() { setup_home; setup_env_shims; write_os_release "$@"; }
 
 test_gate_ubuntu_x86_64_passes() {
   env_ready ubuntu debian noble
-  run_install --only env --check
+  SHIM_INSTALLED="$(all_pkgs)" run_install_clean_path --check
   assert_eq 0 "$RC" "exit code"
   assert_contains "$OUT" "platform: ubuntu noble x86_64" "platform line"
 }
 
 test_gate_mint_uses_ubuntu_codename() {
   env_ready linuxmint "ubuntu debian" wilma noble
-  run_install --check --only env
+  SHIM_INSTALLED="$(all_pkgs)" run_install_clean_path --check
   assert_eq 0 "$RC" "exit code"
   assert_contains "$OUT" "platform: linuxmint noble x86_64" "platform line"
 }
 
 test_gate_aarch64_passes() {
   env_ready ubuntu debian noble
-  SHIM_UNAME=aarch64 run_install --only env --check
+  SHIM_UNAME=aarch64 SHIM_INSTALLED="$(all_pkgs)" run_install_clean_path --check
   assert_eq 0 "$RC" "exit code"
   assert_contains "$OUT" "platform: ubuntu noble aarch64" "platform line"
 }
 
 test_gate_platform_line_not_counted() {
   env_ready ubuntu debian noble
-  run_install --only env --check
-  assert_contains "$OUT" "check: 0 ok, 0 missing, 0 drift, 0 skipped" "summary"
+  SHIM_INSTALLED="$(all_pkgs)" run_install_clean_path --check
+  assert_contains "$OUT" "check: 3 ok, 0 missing, 0 drift, 0 skipped" "summary"
 }
 
 test_gate_refuses_fedora() {

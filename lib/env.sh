@@ -82,7 +82,93 @@ env_step() {
   return 0
 }
 
+# --- apt universe component (Ubuntu family only) ---
+
+apt_universe_status() {
+  local file="${OS_RELEASE_FILE:-/etc/os-release}" id="" id_like=""
+  if [ -r "$file" ]; then
+    id="$(. "$file" >/dev/null 2>&1; printf '%s' "${ID:-}")"
+    id_like="$(. "$file" >/dev/null 2>&1; printf '%s' "${ID_LIKE:-}")"
+  fi
+  case " $id $id_like " in
+    *ubuntu*) ;;
+    *) echo ok; return 0 ;;
+  esac
+  if apt-cache policy 2>/dev/null | grep -q '/universe'; then echo ok; else echo missing; fi
+}
+
+apt_universe_apply() {
+  env_sudo add-apt-repository -y universe
+}
+
+# --- apt packages ---
+
+# Package names of the list (comments and blank lines dropped), one per line.
+apt_list() {
+  grep -v '^[[:space:]]*\(#\|$\)' "${APT_LIST_FILE:-$REPO_ROOT/packages/apt.txt}" | tr -d '[:blank:]'
+}
+
+# Prints the listed packages that are not installed, one per line.
+apt_missing() {
+  local pkg
+  while IFS= read -r pkg; do
+    dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q 'install ok installed' || printf '%s\n' "$pkg"
+  done < <(apt_list)
+}
+
+apt_packages_status() {
+  local missing
+  missing="$(apt_missing | tr '\n' ' ')"
+  missing="${missing% }"
+  if [ -z "$missing" ]; then echo ok; else echo "missing $missing"; fi
+}
+
+apt_packages_apply() {
+  local missing
+  missing="$(apt_missing)" || return 1
+  env_sudo apt-get update || return 1
+  # shellcheck disable=SC2086  # word splitting of the package names is intended
+  env_sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y $missing
+}
+
+# --- ~/.local/bin links: bat -> batcat, fd -> fdfind (Debian renames them) ---
+
+LOCAL_BIN_LINKS="bat:batcat fd:fdfind"
+
+# Prints "<link> <target>" for each link that applies: the target exists and the name is not
+# already provided by another command. Our own ~/.local/bin link does not count as "another command".
+local_bin_wanted() {
+  local pair name src target link found
+  for pair in $LOCAL_BIN_LINKS; do
+    name="${pair%%:*}"; src="${pair#*:}"
+    target="$(command -v "$src")" || continue
+    link="$HOME/.local/bin/$name"
+    found="$(command -v "$name" 2>/dev/null || true)"
+    if [ -n "$found" ] && [ "$found" != "$link" ]; then continue; fi
+    printf '%s %s\n' "$link" "$target"
+  done
+}
+
+local_bin_links_status() {
+  local link target missing=""
+  while read -r link target; do
+    [ -L "$link" ] && [ "$(readlink "$link")" = "$target" ] || missing="$missing ${link##*/}"
+  done < <(local_bin_wanted)
+  if [ -z "$missing" ]; then echo ok; else echo "missing${missing}"; fi
+}
+
+local_bin_links_apply() {
+  local link target
+  while read -r link target; do
+    link_to "$link" "$target" || return 1
+  done < <(local_bin_wanted)
+  return 0
+}
+
 env_main() {
   env_platform_gate || return 2
+  env_step apt_universe
+  env_step apt_packages
+  env_step local_bin_links
   return 0
 }
