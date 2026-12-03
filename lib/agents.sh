@@ -95,6 +95,8 @@ merge_settings() {
     log "seeded: settings.$k"
   done < <(jq -rn --argjson l "$local_json" --slurpfile f "$frag" \
     '$f[0].seed | keys[] | . as $k | select($l | has($k) | not)')
+  # --check: the "changed: settings.<k>" lines above already count the drift; a backup line would count it twice
+  [ "$CHECK" = 1 ] && return 0
   [ "$DRY_RUN" = 1 ] && { [ -e "$target" ] && copy_to_backup "$target"; return 0; }
   mode=600
   if [ -e "$target" ]; then
@@ -185,8 +187,12 @@ register_mcp() {
         < <(jq -r '(.agents.claude.args // .args // [])[]' <<<"$srv")
     fi
     if [ -n "$missing" ]; then
-      log "skipped: mcp $name (env $missing unset)"
-      FAILED=1
+      if [ "$CHECK" = 1 ]; then
+        log "missing: mcp $name (env $missing unset)"   # not registered yet: counted as missing, not as a failure
+      else
+        log "skipped: mcp $name (env $missing unset)"
+        FAILED=1
+      fi
       continue
     fi
     if [ "$DRY_RUN" = 0 ]; then

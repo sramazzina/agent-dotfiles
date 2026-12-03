@@ -57,3 +57,20 @@ test_check_without_jq_finishes() {
   assert_contains "$OUT" "check: " "summary line"
   assert_contains "$OUT" "skipped: settings" "dependent step skipped"
 }
+
+test_check_one_drifted_setting_counts_once() {
+  setup_home
+  stub_tools
+  run_install
+  assert_eq 0 "$RC" "install exit"
+  jq '.idleCompaction = true' "$HOME/.claude/settings.json" > "$HOME/s.tmp" && mv "$HOME/s.tmp" "$HOME/.claude/settings.json"
+  local before; before="$(backup_dirs)"
+  run_install --only agents --check
+  assert_eq 1 "$(printf '%s\n' "$OUT" | grep -c '^drift: settings\.')" "one drift line for the key"
+  assert_contains "$OUT" "drift: settings.idleCompaction" "the key"
+  assert_not_contains "$OUT" "backups" "no misleading backup line"
+  assert_not_contains "$OUT" "backed-up" "no backup line"
+  assert_contains "$OUT" ", 1 drift," "counted once"
+  assert_eq "$before" "$(backup_dirs)" "no backup made"
+}
+backup_dirs() { { ls -d "$HOME"/.agent-dotfiles-backups/*/ 2>/dev/null || true; } | wc -l; }
