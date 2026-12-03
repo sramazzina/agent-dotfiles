@@ -1,7 +1,7 @@
 # Env-component test helpers. Sourced by env tests after tests/lib.sh and setup_home.
 # Shims record "<name> <args>" in $TEST_HOME/calls.log and never touch the real system.
 # Knobs (exported before run_install): SHIM_UNAME (default x86_64), SHIM_INSTALLED (space list,
-# dpkg-query), SHIM_CURL_BODY/SHIM_CURL_MATCH (curl installer text, optional URL substring filter), SHIM_NO_UNIVERSE (1: apt-cache policy shows no universe), SHIM_FAIL (space list of shim names that exit 1).
+# dpkg-query), SHIM_CURL_BODY/SHIM_CURL_MATCH (curl installer text, optional URL substring filter), SHIM_CURL_API_BODY (JSON for api.github.com URLs), SHIM_NO_UNIVERSE (1: apt-cache policy shows no universe), SHIM_FAIL (space list of shim names that exit 1).
 
 setup_env_shims() {
   local name
@@ -19,7 +19,8 @@ case "$name" in
     # SHIM_CURL_BODY: installer text printed for any URL (or only URLs containing SHIM_CURL_MATCH),
     # unless the call writes a file (-o)
     case " \$* " in *" -o "*) ;; *)
-      case "\$*" in *"\${SHIM_CURL_MATCH:-}"*) [ -z "\${SHIM_CURL_BODY:-}" ] || printf '%s\n' "\$SHIM_CURL_BODY" ;; esac ;; esac ;;
+      case "\$*" in *api.github.com*) [ -z "\${SHIM_CURL_API_BODY:-}" ] || printf '%s\n' "\$SHIM_CURL_API_BODY" ;;
+      *"\${SHIM_CURL_MATCH:-}"*) [ -z "\${SHIM_CURL_BODY:-}" ] || printf '%s\n' "\$SHIM_CURL_BODY" ;; esac ;; esac ;;
   uname)
     if [ "\${1:-}" = "-m" ]; then echo "\${SHIM_UNAME:-x86_64}"; else exec /usr/bin/uname "\$@"; fi ;;
   apt-cache)

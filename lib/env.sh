@@ -1,5 +1,7 @@
 # Env component: Linux environment setup. Sourced, not executed.
 
+source "$REPO_ROOT/lib/github_release.sh"
+
 ENV_ARCH=""
 ENV_CODENAME=""
 ENV_SUDO_READY=0

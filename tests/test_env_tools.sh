@@ -125,7 +125,7 @@ test_nvm_drift_when_apt_nodejs() {
 
 test_nvm_missing_without_installed_lts() {
   env_ready ubuntu debian noble; make_tools_ok
-  printf 'nvm() { echo "lts/iron -> v20.x (-> N/A)"; }\n' > "$HOME/.nvm/nvm.sh"
+  printf 'nvm() { echo "lts/iron -> v20.18.0 (-> N/A)"; }\n' > "$HOME/.nvm/nvm.sh"
   run_tools --check
   assert_contains "$OUT" "missing: tool_nvm" "no installed LTS"
 }
@@ -137,8 +137,9 @@ test_nvm_apply_profile_devnull_then_install_lts() {
   body='echo "nvm-profile: [${PROFILE:-unset}]" >> "'"$TEST_HOME"'/calls.log"
 mkdir -p "$HOME/.nvm"
 printf "nvm() { echo \"nvm-cmd: \$*\" >> \"%s/calls.log\"; echo \"lts/iron -> v20.18.0\"; }\n" "'"$TEST_HOME"'" > "$HOME/.nvm/nvm.sh"'
-  SHIM_CURL_MATCH=nvm-sh SHIM_CURL_BODY="$body" run_tools
-  assert_contains "$(calls)" "raw.githubusercontent.com/nvm-sh/nvm/" "nvm url"
+  SHIM_CURL_API_BODY='{"tag_name":"v9.9.9"}' SHIM_CURL_MATCH=nvm-sh SHIM_CURL_BODY="$body" run_tools
+  assert_contains "$(calls)" "api.github.com/repos/nvm-sh/nvm/releases/latest" "latest tag resolved"
+  assert_contains "$(calls)" "raw.githubusercontent.com/nvm-sh/nvm/v9.9.9/install.sh" "nvm url uses resolved tag"
   assert_contains "$(calls)" "nvm-profile: [/dev/null]" "PROFILE=/dev/null"
   assert_contains "$(calls)" "nvm-cmd: install --lts" "nvm install --lts"
   assert_contains "$OUT" "changed: tool_nvm" "nvm changed"
@@ -152,4 +153,33 @@ test_install_nvim_english() {
 
 test_install_nvim_supports_remove_apt() {
   assert_contains "$(grep -e '--remove-apt' "$REPO_ROOT/tools/install-nvim.sh")" "REMOVE_APT=1" "flag parsed"
+}
+
+test_nvm_api_failure_fails_without_fetching_installer() {
+  env_ready ubuntu debian noble; make_tools_ok
+  rm -rf "$HOME/.nvm"
+  SHIM_CURL_API_BODY='{"tag_name":null}' run_tools
+  assert_contains "$OUT" "failed: tool_nvm" "null tag fails"
+  assert_not_contains "$(calls)" "raw.githubusercontent.com" "installer not fetched"
+  : > "$TEST_HOME/calls.log"
+  SHIM_FAIL=curl run_tools
+  assert_contains "$OUT" "failed: tool_nvm" "curl failure fails"
+  assert_not_contains "$(calls)" "raw.githubusercontent.com" "installer not fetched"
+}
+
+test_nvm_missing_with_apt_nodejs_still_installs() {
+  env_ready ubuntu debian noble; make_tools_ok
+  rm -rf "$HOME/.nvm"
+  SHIM_INSTALLED="$(all_pkgs) gh nodejs" SHIM_CURL_API_BODY='{"tag_name":"v1.2.3"}' SHIM_CURL_MATCH=nvm-sh \
+    SHIM_CURL_BODY='mkdir -p "$HOME/.nvm"; echo "nvm() { :; }" > "$HOME/.nvm/nvm.sh"' run_tools
+  assert_contains "$(calls)" "nvm-sh/nvm/v1.2.3/install.sh" "installer fetched"
+  assert_contains "$OUT" "changed: tool_nvm" "nvm changed"
+}
+
+test_nvm_drift_real_run_reports_without_installing() {
+  env_ready ubuntu debian noble; make_tools_ok
+  SHIM_INSTALLED="$(all_pkgs) gh nodejs" run_tools
+  assert_contains "$OUT" "unchanged: tool_nvm (drift: apt nodejs also installed)" "drift reported"
+  assert_not_contains "$(calls)" "nvm-sh" "installer not called"
+  assert_not_contains "$(calls)" "api.github.com" "no api call"
 }

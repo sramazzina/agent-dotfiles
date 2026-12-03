@@ -1,10 +1,8 @@
 # Tool: nvm + Node LTS. Sourced by lib/env.sh. Never runs under sudo.
-# Installer: official nvm install script (https://github.com/nvm-sh/nvm, latest release v0.41.0).
+# Installer: official nvm install script (https://github.com/nvm-sh/nvm) of the latest release tag,
+# resolved at apply time (gh_latest_tag).
 # PROFILE=/dev/null makes the script skip every shell rc edit (documented in the nvm README); the
 # repo .zshrc already carries the nvm init.
-
-NVM_VERSION="v0.41.0"
-NVM_INSTALL_URL="https://raw.githubusercontent.com/nvm-sh/nvm/$NVM_VERSION/install.sh"
 
 # ok: nvm.sh exists and an LTS line shows a full installed version ("lts/iron -> v20.18.0"; not-installed
 # lines end in "(-> N/A)"). No network. drift: nvm is ok but the apt nodejs package is installed too
@@ -26,6 +24,8 @@ tool_nvm_status() {
 tool_nvm_report_only() { :; }
 
 tool_nvm_apply() {
-  ( set -o pipefail; curl -fsSL "$NVM_INSTALL_URL" | PROFILE=/dev/null bash ) || return 1
+  local tag
+  tag="$(gh_latest_tag nvm-sh/nvm)" || return 1
+  ( set -o pipefail; curl -fsSL "https://raw.githubusercontent.com/nvm-sh/nvm/$tag/install.sh" | PROFILE=/dev/null bash ) || return 1
   NVM_DIR="$HOME/.nvm" bash -c '. "$NVM_DIR/nvm.sh" && nvm install --lts'
 }
