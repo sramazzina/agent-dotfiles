@@ -147,7 +147,7 @@ test_oh_my_zsh_failure_propagates() {
 }
 
 # The unattended installer writes a template ~/.zshrc when none exists, even with KEEP_ZSHRC=yes.
-OMZ_BODY='mkdir -p "$HOME/.oh-my-zsh/custom"; : > "$HOME/.oh-my-zsh/oh-my-zsh.sh"; [ -e "$HOME/.zshrc" ] || echo "export OMZ_TEMPLATE_VAR=1" > "$HOME/.zshrc"'
+OMZ_BODY='mkdir -p "$HOME/.oh-my-zsh/custom"; : > "$HOME/.oh-my-zsh/oh-my-zsh.sh"; [ -e "$HOME/.zshrc" ] || [ -L "$HOME/.zshrc" ] || echo "export OMZ_TEMPLATE_VAR=1" > "$HOME/.zshrc"'
 
 test_oh_my_zsh_template_does_not_survive() {
   shell_ready; rm -rf "$HOME/.oh-my-zsh"; rm -f "$HOME/.zshrc"
@@ -190,4 +190,16 @@ test_repo_zshrc_has_no_home_literal() {
   else
     echo "SKIPPED zsh -n: zsh is not installed on this host" >&2
   fi
+}
+
+test_link_steps_report_changed_after_an_earlier_failure() {
+  shell_ready
+  rm -f "$HOME/.local/bin/uv" "$HOME/.zshrc" "$HOME/.oh-my-zsh/custom/themes/robbyrussell.zsh-theme"
+  SHIM_FAIL=curl run_shell
+  assert_contains "$OUT" "failed: tool_uv" "earlier step failed"
+  assert_contains "$OUT" "changed: zshrc" "zshrc"
+  assert_contains "$OUT" "changed: zsh_theme" "theme"
+  assert_not_contains "$OUT" "failed: zshrc" "no false failure"
+  assert_not_contains "$OUT" "failed: zsh_theme" "no false failure"
+  assert_eq 1 "$RC" "rc"
 }

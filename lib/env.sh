@@ -107,6 +107,17 @@ env_load_tools() {
   done
 }
 
+# link_to with a per-step result: returns 1 when THIS link failed, whatever FAILED held before.
+# link_to reports failure only through the global FAILED flag; the flag is restored OR-ed with the result.
+env_link_to() {
+  local saved="$FAILED" rc=0
+  FAILED=0
+  link_to "$1" "$2"
+  [ "$FAILED" = 0 ] || rc=1
+  FAILED=$((saved | rc))
+  return "$rc"
+}
+
 # --- apt universe component (Ubuntu family only) ---
 
 apt_universe_status() {
@@ -185,7 +196,7 @@ local_bin_links_status() {
 local_bin_links_apply() {
   local link target
   while read -r link target; do
-    link_to "$link" "$target" || return 1
+    env_link_to "$link" "$target" || return 1
   done < <(local_bin_wanted)
   return 0
 }
@@ -326,8 +337,7 @@ zsh_theme_status() {
 }
 
 zsh_theme_apply() {
-  link_to "$(zsh_theme_link)" "$REPO_ROOT/shell/zsh/themes/robbyrussell.zsh-theme"
-  [ "$FAILED" = 0 ]
+  env_link_to "$(zsh_theme_link)" "$REPO_ROOT/shell/zsh/themes/robbyrussell.zsh-theme"
 }
 
 zshrc_status() {
@@ -341,8 +351,7 @@ zshrc_status() {
 }
 
 zshrc_apply() {
-  link_to "$HOME/.zshrc" "$REPO_ROOT/shell/zsh/.zshrc"
-  [ "$FAILED" = 0 ]
+  env_link_to "$HOME/.zshrc" "$REPO_ROOT/shell/zsh/.zshrc"
 }
 
 # Static parse of an old zshrc (never sourced): prints the names of variables it exports that the
