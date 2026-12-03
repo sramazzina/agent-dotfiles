@@ -120,3 +120,128 @@ make_tools_ok() {
     printf '#!/bin/sh\n' > "$TEST_HOME/bin/$t"; chmod +x "$TEST_HOME/bin/$t"
   done
 }
+
+# Opt-in stateful shims (call after setup_env_shims): a successful run leaves the machine in the state
+# a real run would, so a second run can be checked for quiet. The default shims stay stateless.
+#   sudo       records, then really runs the command (all root work lands in hermetic paths or shims)
+#   apt-get    "install" adds the packages to $TEST_HOME/state/installed (read by dpkg-query) and creates
+#              stub commands for zsh, gh, docker-ce, bat (batcat) and fd-find (fdfind)
+#   chsh       records the new login shell; getent prints it (SHIM_LOGIN_SHELL is only the initial value)
+#   git        "clone" creates the target directory
+#   curl       SHIM_CURL_MAP serves installer bodies that create the tools' detect files, GitHub release
+#              JSON and archives for lazygit/lazydocker/procs, the nvm release tag and the apt keyrings
+#   NVIM_SCRIPT creates an nvim stub
+# Not stateful: add-apt-repository (the universe item is ok on the default apt-cache shim).
+setup_stateful_shims() {
+  local fx="$TEST_HOME/fx" st="$TEST_HOME/state" b="$TEST_HOME/bin" name tool a
+  mkdir -p "$fx" "$st"
+  : > "$st/installed"
+  cat > "$b/sudo" <<'SHIM'
+#!/usr/bin/env bash
+echo "sudo $*" >> "$TEST_HOME/calls.log"
+case " ${SHIM_FAIL:-} " in *" sudo "*) exit 1 ;; esac
+[ "${1:-}" != "-v" ] || exit 0
+exec "$@"
+SHIM
+  cat > "$b/apt-get" <<'SHIM'
+#!/usr/bin/env bash
+echo "apt-get $*" >> "$TEST_HOME/calls.log"
+case " ${SHIM_FAIL:-} " in *" apt-get "*) exit 1 ;; esac
+[ "${1:-}" = install ] || exit 0
+shift
+for p in "$@"; do
+  case "$p" in -*) continue ;; esac
+  echo "$p" >> "$TEST_HOME/state/installed"
+  case "$p" in
+    zsh) stub=zsh ;; gh) stub=gh ;; docker-ce) stub=docker ;; bat) stub=batcat ;; fd-find) stub=fdfind ;; *) continue ;;
+  esac
+  printf '#!/bin/sh\n' > "$TEST_HOME/bin/$stub"; chmod +x "$TEST_HOME/bin/$stub"
+done
+exit 0
+SHIM
+  cat > "$b/dpkg-query" <<'SHIM'
+#!/usr/bin/env bash
+echo "dpkg-query $*" >> "$TEST_HOME/calls.log"
+for last in "$@"; do :; done
+case " ${SHIM_INSTALLED:-} " in *" $last "*) echo "install ok installed"; exit 0 ;; esac
+grep -qx -- "$last" "$TEST_HOME/state/installed" && { echo "install ok installed"; exit 0; }
+exit 1
+SHIM
+  cat > "$b/chsh" <<'SHIM'
+#!/usr/bin/env bash
+echo "chsh $*" >> "$TEST_HOME/calls.log"
+case " ${SHIM_FAIL:-} " in *" chsh "*) exit 1 ;; esac
+[ "${1:-}" = -s ] && echo "$2" > "$TEST_HOME/state/login_shell"
+exit 0
+SHIM
+  cat > "$b/getent" <<'SHIM'
+#!/usr/bin/env bash
+echo "getent $*" >> "$TEST_HOME/calls.log"
+sh="${SHIM_LOGIN_SHELL:-/usr/bin/zsh}"
+[ ! -f "$TEST_HOME/state/login_shell" ] || sh="$(cat "$TEST_HOME/state/login_shell")"
+echo "user:x:1000:1000::/home/user:$sh"
+SHIM
+  cat > "$b/git" <<'SHIM'
+#!/usr/bin/env bash
+echo "git $*" >> "$TEST_HOME/calls.log"
+case " ${SHIM_FAIL:-} " in *" git "*) exit 1 ;; esac
+for last in "$@"; do :; done
+[ "${1:-}" != clone ] || mkdir -p "$last"
+exit 0
+SHIM
+  chmod +x "$b/sudo" "$b/apt-get" "$b/dpkg-query" "$b/chsh" "$b/getent" "$b/git"
+  printf '#!/bin/sh\necho "nvim-script $*" >> "%s/calls.log"\nprintf "#!/bin/sh\\n" > "%s/bin/nvim"; chmod +x "%s/bin/nvim"\n' \
+    "$TEST_HOME" "$TEST_HOME" "$TEST_HOME" > "$TEST_HOME/nvim-script"
+  # installer bodies (run by sh/bash with the real HOME of the test)
+  fx_installer() { printf '%s\n' "$2" > "$fx/$1"; }
+  fx_installer claude 'mkdir -p "$HOME/.local/bin"; : > "$HOME/.local/bin/claude"'
+  fx_installer herdr 'mkdir -p "$HOME/.local/bin"; : > "$HOME/.local/bin/herdr"'
+  fx_installer herdr-core 'mkdir -p "$HOME/.local/bin"; : > "$HOME/.local/bin/herdr-core"'
+  fx_installer uv 'mkdir -p "$HOME/.local/bin"; : > "$HOME/.local/bin/uv"; : > "$HOME/.local/bin/uvx"; chmod +x "$HOME/.local/bin/uvx"'
+  fx_installer opencode 'mkdir -p "$HOME/.opencode/bin"; : > "$HOME/.opencode/bin/opencode"'
+  fx_installer bun 'mkdir -p "$HOME/.bun/bin"; : > "$HOME/.bun/bin/bun"'
+  fx_installer nvm 'mkdir -p "$HOME/.nvm"; printf "nvm() { echo \"lts/iron -> v20.18.0\"; }\n" > "$HOME/.nvm/nvm.sh"'
+  fx_installer omz 'mkdir -p "$HOME/.oh-my-zsh"; : > "$HOME/.oh-my-zsh/oh-my-zsh.sh"; [ -e "$HOME/.zshrc" ] || echo "# oh-my-zsh template" > "$HOME/.zshrc"'
+  echo "key" > "$fx/key"
+  echo '{"tag_name":"v0.40.0","assets":[]}' > "$fx/nvm.json"
+  # GitHub release fixtures: one archive per tool, the binary prints its name
+  local assets sums
+  for tool in lazygit lazydocker procs; do
+    mkdir -p "$fx/$tool-d"; printf '#!/bin/sh\necho %s\n' "$tool" > "$fx/$tool-d/$tool"; chmod +x "$fx/$tool-d/$tool"
+    case "$tool" in
+      lazygit) a="lazygit_9.9.9_linux_x86_64.tar.gz" ;;
+      lazydocker) a="lazydocker_9.9.9_Linux_x86_64.tar.gz" ;;
+      procs) a="procs-v9.9.9-x86_64-linux.zip" ;;
+    esac
+    case "$a" in
+      *.zip) (cd "$fx/$tool-d" && zip -q "$fx/$a" "$tool") ;;
+      *) tar -czf "$fx/$a" -C "$fx/$tool-d" "$tool" ;;
+    esac
+    ( cd "$fx" && sha256sum "$a" > "$fx/$tool.sums" )
+    assets="{\"name\":\"$a\",\"browser_download_url\":\"https://github.com/x/$tool/releases/download/v9.9.9/$a\"}"
+    [ "$tool" = procs ] || assets="$assets,{\"name\":\"checksums.txt\",\"browser_download_url\":\"https://github.com/x/$tool/releases/download/v9.9.9/checksums.txt\"}"
+    printf '{"tag_name":"v9.9.9","assets":[%s]}\n' "$assets" > "$fx/$tool.json"
+  done
+  local map="$fx/map"
+  {
+    printf '%s\t%s\n' 'claude\.ai/install\.sh' "$fx/claude"
+    printf '%s\t%s\n' 'herdr\.dev/install\.sh' "$fx/herdr"
+    printf '%s\t%s\n' 'releases\.herdr\.dev/core/install\.sh' "$fx/herdr-core"
+    printf '%s\t%s\n' 'astral\.sh/uv/install\.sh' "$fx/uv"
+    printf '%s\t%s\n' 'opencode\.ai/v2/install' "$fx/opencode"
+    printf '%s\t%s\n' 'bun\.sh/install' "$fx/bun"
+    printf '%s\t%s\n' 'api\.github\.com/repos/nvm-sh/nvm/releases/latest' "$fx/nvm.json"
+    printf '%s\t%s\n' 'nvm-sh/nvm/.*/install\.sh' "$fx/nvm"
+    printf '%s\t%s\n' 'ohmyzsh/ohmyzsh/master/tools/install\.sh' "$fx/omz"
+    printf '%s\t%s\n' 'cli\.github\.com/packages/githubcli-archive-keyring\.gpg' "$fx/key"
+    printf '%s\t%s\n' 'download\.docker\.com/linux/.*/gpg' "$fx/key"
+    for tool in lazygit lazydocker procs; do
+      printf '%s\t%s\n' "api\\.github\\.com/repos/.*/$tool/releases/latest" "$fx/$tool.json"
+      printf '%s\t%s\n' "/$tool/releases/download/v9.9.9/checksums\\.txt" "$fx/$tool.sums"
+    done
+    printf '%s\t%s\n' 'lazygit_9\.9\.9_linux_x86_64\.tar\.gz' "$fx/lazygit_9.9.9_linux_x86_64.tar.gz"
+    printf '%s\t%s\n' 'lazydocker_9\.9\.9_Linux_x86_64\.tar\.gz' "$fx/lazydocker_9.9.9_Linux_x86_64.tar.gz"
+    printf '%s\t%s\n' 'procs-v9\.9\.9-x86_64-linux\.zip' "$fx/procs-v9.9.9-x86_64-linux.zip"
+  } > "$map"
+  export SHIM_CURL_MAP="$map"
+}

@@ -7,7 +7,7 @@ bare_machine() {
   export SHIM_INSTALLED="" INSTALL_ALL=1
 }
 calls() { cat "$TEST_HOME/calls.log"; }
-backup_count() { ls -d "$HOME"/.agent-dotfiles-backups/*/ 2>/dev/null | wc -l; }
+backup_count() { { ls -d "$HOME"/.agent-dotfiles-backups/*/ 2>/dev/null || true; } | wc -l; }
 
 # Full install (no --only) with a hermetic PATH: shims first, then a copy of /usr/bin without the
 # commands in HIDDEN_CMDS and $EXTRA_HIDDEN, so host tools cannot hide what is under test.
@@ -18,7 +18,7 @@ run_full_clean() {
   if [ ! -L /bin ]; then ln -s /bin/* "$sb"/ 2>/dev/null || true; fi
   for n in $HIDDEN_CMDS ${EXTRA_HIDDEN:-}; do rm -f "$sb/$n"; done
   set +e
-  OUT="$(env PATH="$TEST_HOME/bin:$sb" CONTEXT7_API_KEY=dummy "$REPO_ROOT/install.sh" "$@" 2>&1)"
+  OUT="$(env PATH="$TEST_HOME/bin:${PATH_LOCAL_BIN:+$HOME/.local/bin:}$sb" CONTEXT7_API_KEY=dummy "$REPO_ROOT/install.sh" "$@" 2>&1)"
   RC=$?
   set -e
 }
@@ -80,8 +80,14 @@ test_check_full_bare_machine() {
 
 test_check_bare_machine_without_claude_and_jq() {
   bare_machine
+  # the claude stub of setup_home sits first on PATH: remove it so that only the hidden-command logic counts
   rm -f "$TEST_HOME/bin/claude"
   EXTRA_HIDDEN="claude jq" run_full_clean --check
+  # precondition: on the PATH of the run, neither command resolves
+  local c
+  for c in jq claude; do
+    if env PATH="$TEST_HOME/bin:$TEST_HOME/cleanbin" sh -c "command -v $c" >/dev/null 2>&1; then fail "$c is still on the test PATH"; fi
+  done
   assert_eq 1 "$RC" "exit code"
   assert_contains "$OUT" "check: " "summary line (run did not abort)"
   assert_contains "$OUT" "missing: tool_claude" "claude reported missing"
@@ -90,17 +96,48 @@ test_check_bare_machine_without_claude_and_jq() {
 }
 
 test_second_run_quiet() {
+  # Bare machine, stateful shims: run 1 really applies every env item, run 2 must be quiet.
+  # Exercised for real: apt universe (already ok), apt packages (stateful apt-get/dpkg-query), bat/fd links,
+  # gh and docker repos (keyring and source written under the hermetic apt dirs, via sudo that really
+  # runs), the curl|sh tools (claude herdr herdr-core opencode uv bun nvm), the release tools (lazygit
+  # lazydocker procs: JSON, archive and checksum fixtures), neovim (nvim stub), oh-my-zsh (+ template
+  # .zshrc cleanup), plugins (git clone creates the dir), theme and .zshrc links, login shell (chsh
+  # state read back by getent). Not stateful: apt_universe (ok from the start).
   bare_machine
+  setup_stateful_shims
+  export SHIM_LOGIN_SHELL=/bin/bash PATH_LOCAL_BIN=1
+  # serena and serena-hooks are agent prerequisites that no env item installs: stubbed here (as in test_check.sh)
+  local t
+  for t in serena serena-hooks; do printf '#!/bin/sh\n' > "$TEST_HOME/bin/$t"; chmod +x "$TEST_HOME/bin/$t"; done
   run_full_clean
-  # Run 1 really created the links. Its installers are shims that download nothing, so between the
-  # runs the test brings the machine to the state a successful run leaves: detect files of the
-  # script-installed tools, the oh-my-zsh tree, and the packages as installed (SHIM_INSTALLED).
+  assert_eq 0 "$RC" "first run rc"
+  local items="apt_universe apt_packages local_bin_links gh_cli docker tool_claude tool_herdr tool_herdr_core tool_opencode tool_uv tool_bun tool_nvm tool_neovim tool_lazygit tool_lazydocker tool_procs oh_my_zsh zsh_plugins zsh_theme zshrc login_shell" i
+  for i in $items; do
+    case "$i" in apt_universe) continue ;; esac   # already ok on a bare Ubuntu: nothing to apply
+    assert_contains "$OUT" "changed: $i" "run 1 applied $i"
+  done
   assert_symlink_to "$HOME/.zshrc" "$REPO_ROOT/shell/zsh/.zshrc"
-  make_repos_ok
-  SHIM_INSTALLED="$(all_pkgs) gh" run_full_clean
+  # the claude stub registers no MCP server: write the live config the real CLI would have produced
+  cat > "$HOME/.claude.json" <<'JSON'
+{"mcpServers":{
+ "context7":{"type":"http","url":"https://mcp.context7.com/mcp","headers":{"CONTEXT7_API_KEY":"x"}},
+ "serena":{"type":"stdio","command":"serena","args":["start-mcp-server","--context","claude-code","--project-from-cwd"],"env":{}}}}
+JSON
+  local inode before_backups; inode="$(stat -c %i "$HOME/.zshrc")"; before_backups="$(backup_count)"
+  run_full_clean
   assert_eq 0 "$RC" "second run rc"
+  for i in $items; do
+    [ "$i" = tool_neovim ] && continue
+    assert_contains "$OUT" "unchanged: $i" "run 2 left $i alone"
+  done
   local lines
   lines="$(printf '%s\n' "$OUT" | grep -E '^(changed|created|backed-up|linked|failed|would apply):' || true)"
   assert_eq "changed: tool_neovim" "$lines" "only neovim changes"
-  assert_eq 0 "$(backup_count)" "no backup dir"
+  assert_not_contains "$OUT" "backed-up:" "no backup"
+  assert_not_contains "$OUT" "created:" "nothing created"
+  assert_eq "$before_backups" "$(backup_count)" "no new backup dir"
+  assert_eq "$inode" "$(stat -c %i "$HOME/.zshrc")" ".zshrc link is the same object"
+  run_full_clean --check
+  assert_eq 0 "$RC" "--check after a run"
+  assert_contains "$OUT" "aligned" "check says aligned"
 }
