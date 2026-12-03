@@ -32,7 +32,7 @@ Per project, one at a time, the user names it:
 - **Final review on Opus** (`d2080d7`): `agents/claude/CLAUDE.md` now runs the final whole-branch review (e.g. the SDD final review) on an Opus reviewer subagent (`model: "opus"`) unless the user says otherwise for that review; no escalation question. Per-task reviews and scoped re-reviews stay on Sonnet. The memory note that held this as a standing approval was deleted.
 - **Idle compaction off** (`47ef3df`): `settings.fragment.json` enforces `"idleCompaction": false` (Claude Code ≥ 2.1.290; turns off only idle compaction, normal auto-compaction stays on — do not use `autoCompactEnabled: false` or `DISABLE_AUTO_COMPACT`, they turn off both). Test added in `tests/test_install_settings.sh` (107 pass). `install.sh` run on this machine: `changed: settings.idleCompaction`. Other servers get it with `git pull` + `install.sh`; `HANDOFF-2026-11-25-other-servers.md` step 3 now also checks that no project settings file sets `idleCompaction` or `autoCompactEnabled` (none does under `~/work` on this machine).
 - **Cleanup**: removed the stale Claude project folder `~/.claude/projects/-home-sramazzina-work-serasoft-claude-config` (7 old session transcripts and memory), the leftover directory `~/work/serasoft/claude-config` (only a `.claude/settings.local.json`), and an empty untracked `CLAUDE.md` in this repo. `~/.agent-dotfiles` is in sync with `main`.
-- Not done: the dev profile is not enabled for this repo (`install.sh --enable-dev <this repo> --lang bash`); offered, not requested.
+- Dev profile for this repo: enabled on 2026-12-03.
 
 ## Open items (the user picks; do not start on your own)
 
@@ -55,18 +55,14 @@ Per project, one at a time, the user names it:
 - **README** `981f402`: model routing, voice dictation, full enforced-settings list. Tests: 109 pass. All commits pushed; `~/.agent-dotfiles` in sync with `main`.
 - Note: the classifier denied a `git push origin main` after "procedi con la correzione" (not an explicit push request) — the push-policy `soft_deny` working as designed.
 
-### Dotfiles merge (brainstorming in progress — no design doc yet, nothing built)
+### Dotfiles merge — design approved, plan written, execution NOT started
 
-Goal: one repo for the user's whole Linux work environment (PC and servers), merging the sibling repo `/home/sramazzina/work/sramazzina/mydotfiles` (public, 7 files, no installer) into this one. Decided by the user:
-- This repo is the base. Agentic config comes only from this repo; everything agent-related in mydotfiles (`.claude/CLAUDE.md`, `hop-dev/`) is discarded. Keep only `.zshrc` and the oh-my-zsh theme.
-- Same environment on PC and servers (zsh + Claude Code).
-- `install.sh` configures the machine fully by default, including software installation (approach B as default; proposed flags `--dry-run`, `--no-packages`; software list in a declarative file, e.g. `packages/`).
-- Tools to install besides apt packages: Claude Code (`curl -fsSL https://claude.ai/install.sh | bash`), herdr core `hc` (`curl -fsSL https://releases.herdr.dev/core/install.sh | sh`, env `HC_VERSION`, `HC_INSTALL_DIR`; creates the `hc` symlink), opencode (`curl -fsSL https://opencode.ai/v2/install | bash -s -- --no-modify-path`; PATH `~/.opencode/bin` kept in our `.zshrc`). No sensitive data in mydotfiles (secrets via `~/.config/exports/*`).
-
-Waiting on the user before the approaches/design step:
-1. The full software list (split: apt packages vs tools with their own installer).
-2. Server distributions (this machine: Ubuntu 24.04; PC: Linux Mint).
-3. Whether to install `herdr` (separate product, `curl -fsSL https://herdr.dev/install.sh | sh`) besides `hc`.
-Next: present the design, write it to `docs/superpowers/specs/`, then `superpowers:writing-plans`.
+- Spec (approved 2026-12-03): `docs/superpowers/specs/2026-12-03-dotfiles-merge-design.md` (`e5d9dbb`).
+- Plan: `docs/superpowers/plans/2026-12-03-dotfiles-merge.md` (`7332c4d`), 12 tasks. Tasks 1–10 via `superpowers:subagent-driven-development` (Sonnet implementers + Sonnet per-task reviewers, Opus final whole-branch review), on a feature branch, then PR. Tasks 11 (align `sera01` with the user) and 12 (rename repo to `dotfiles`, archive mydotfiles, move dirs — last action of a session) are interactive, main agent only.
+- **Next step:** user said "parti" after reviewing the plan → create the feature branch and start Task 1.
+- User decisions recap (all in the spec): this repo is the base; mydotfiles agent files discarded; `env` + `agents` components (`--only`, `--check`); Debian/Ubuntu/Mint/DGX OS on x86_64/aarch64 (DGX Spark is arm64); Windows stays in #35; apt list + gh (GitHub repo) + curl; dstat dropped; Node via nvm LTS; neovim always latest via the user's script (`mydotfiles/nvim/install-nvim.sh`, untracked there; to be copied + translated); Docker only if missing; herdr + hc + opencode + Claude Code; repo rename B (`dotfiles`, anchor `~/.agent-dotfiles` unchanged); README fully rewritten with title `dotfiles`.
+- **Security:** this server's live `~/.zshrc` holds a GitHub PAT and an OpenRouter key in clear; they were printed in the 2026-12-03 session transcript. User advised to rotate both and move them to `~/.config/exports/` before Task 11. Never print `~/.zshrc` contents again.
+- Dev profile enabled for this repo on 2026-12-03 (`install.sh --enable-dev . --lang bash`; `CLAUDE.local.md` is git-excluded). First session will ask to approve the external import — accept.
+- Pending outside this project: cardine live check of the `autoMode.allow` rule on the next PR, and of the new Rule 19 on the next merge (user reports).
 
 Optional: move root `HANDOFF-2026-11-23-bootstrap.md` into `docs/`.
