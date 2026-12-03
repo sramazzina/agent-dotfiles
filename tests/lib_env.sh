@@ -51,16 +51,15 @@ write_os_release() {
   export OS_RELEASE_FILE="$TEST_HOME/os-release"
 }
 
-# Like run_install, but PATH is a copy of /usr/bin without bat/batcat/fd/fdfind/docker, so the host's
-# own commands cannot hide the links under test.
+# Like run_install, but PATH is a copy of /usr/bin (and /bin when it is a separate directory) without
+# the commands in HIDDEN_CMDS, so the host's own commands cannot hide the items under test.
+HIDDEN_CMDS="bat batcat fd fdfind docker gh nvim lazygit lazydocker procs"
 run_install_clean_path() {
-  local sb="$TEST_HOME/cleanbin" f n
+  local sb="$TEST_HOME/cleanbin" n
   mkdir -p "$sb"
-  for f in /usr/bin/*; do
-    n="${f##*/}"
-    case "$n" in bat|batcat|fd|fdfind|docker|nvim) continue ;; esac
-    [ -e "$sb/$n" ] || ln -s "$f" "$sb/$n"
-  done
+  ln -s /usr/bin/* "$sb"/ 2>/dev/null || true
+  if [ ! -L /bin ]; then ln -s /bin/* "$sb"/ 2>/dev/null || true; fi
+  for n in $HIDDEN_CMDS; do rm -f "$sb/$n"; done
   set +e
   OUT="$(env PATH="$TEST_HOME/bin:$sb" CONTEXT7_API_KEY=dummy "$REPO_ROOT/install.sh" --only env "$@" 2>&1)"
   RC=$?
