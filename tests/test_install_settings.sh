@@ -22,6 +22,14 @@ test_settings_preserves_unknown_keys() {
   assert_eq "true" "$(jq '.autoMode.x == 1 and .permissions.allow == ["Bash(ls:*)"] and .env.FOO == "bar" and .enabledPlugins["other@x"] == true and .permissions.defaultMode == "auto" and .env.CLAUDE_CODE_SUBAGENT_MODEL == "sonnet" and .enabledPlugins["superpowers@superpowers-marketplace"] == true' "$S")" "preserved"
 }
 
+test_settings_voice_dictation_enforced() {
+  setup_home
+  mkdir -p "$HOME/.claude"
+  echo '{"language":"english","voice":{"enabled":false,"mode":"tap"}}' > "$HOME/.claude/settings.json"
+  run_install
+  assert_eq "true" "$(jq '.language == "italian" and .voice.enabled == true and .voice.mode == "tap"' "$HOME/.claude/settings.json")" "voice+language"
+}
+
 test_settings_idle_compaction_enforced() {
   setup_home
   mkdir -p "$HOME/.claude"
