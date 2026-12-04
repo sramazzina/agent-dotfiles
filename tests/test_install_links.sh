@@ -111,9 +111,9 @@ test_usage_error() {
 test_clone_at_anchor_location() {
   setup_home
   mkdir "$HOME/.agent-dotfiles"
-  cp -a "$REPO_ROOT/install.sh" "$REPO_ROOT/agents" "$REPO_ROOT/languages" "$REPO_ROOT/skills" "$HOME/.agent-dotfiles/"
+  cp -a "$REPO_ROOT/install.sh" "$REPO_ROOT/lib" "$REPO_ROOT/agents" "$REPO_ROOT/languages" "$REPO_ROOT/skills" "$HOME/.agent-dotfiles/"
   set +e
-  OUT="$(env PATH="$TEST_HOME/bin:$PATH" "$HOME/.agent-dotfiles/install.sh" 2>&1)"
+  OUT="$(env PATH="$TEST_HOME/bin:$PATH" "$HOME/.agent-dotfiles/install.sh" --only agents 2>&1)"
   set -e
   [ -d "$HOME/.agent-dotfiles" ] && [ ! -L "$HOME/.agent-dotfiles" ] || fail "anchor not a real dir"
   [ -f "$HOME/.agent-dotfiles/install.sh" ] || fail "repo damaged"

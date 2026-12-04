@@ -1,0 +1,21 @@
+# Packages installed by the env component (one per line).
+git
+jq
+zip
+unzip
+python3
+fzf
+zsh
+ncdu
+duf
+ripgrep
+fd-find
+bat
+ranger
+zoxide
+eza
+glances
+iotop
+lsof
+rsync
+curl

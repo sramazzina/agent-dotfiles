@@ -4,6 +4,8 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 fail() { echo "  ASSERT: $*" >&2; return 1; }
 
 setup_home() {
+  # never let the host token reach shims or logs; tests that need one set it inline
+  unset GITHUB_TOKEN
   TEST_HOME="$(mktemp -d)"
   export HOME="$TEST_HOME" TEST_HOME
   echo '{}' > "$HOME/.claude.json"
@@ -24,8 +26,14 @@ teardown_home() {
 run_install() {
   local env_key=(CONTEXT7_API_KEY=dummy)
   [ "${NO_CONTEXT7_KEY:-}" = 1 ] && env_key=()
+  # Existing suites test the agents component only; INSTALL_ALL=1 runs the full install.
+  local only=(--only agents) a
+  [ "${INSTALL_ALL:-}" = 1 ] && only=()
+  for a in "$@"; do
+    case "$a" in --only|--enable-dev) only=() ;; esac
+  done
   set +e
-  OUT="$(env PATH="$TEST_HOME/bin:$PATH" "${env_key[@]}" "$REPO_ROOT/install.sh" "$@" 2>&1)"
+  OUT="$(env PATH="$TEST_HOME/bin:$PATH" "${env_key[@]}" "$REPO_ROOT/install.sh" ${only[@]+"${only[@]}"} "$@" 2>&1)"
   RC=$?
   set -e
   return 0
