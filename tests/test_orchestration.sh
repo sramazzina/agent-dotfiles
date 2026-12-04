@@ -131,12 +131,11 @@ JSON
   run_full_clean
   assert_eq 0 "$RC" "second run rc"
   for i in $items; do
-    [ "$i" = tool_neovim ] && continue
     assert_contains "$OUT" "unchanged: $i" "run 2 left $i alone"
   done
   local lines
   lines="$(printf '%s\n' "$OUT" | grep -E '^(changed|created|backed-up|linked|failed|would apply):' || true)"
-  assert_eq "changed: tool_neovim" "$lines" "only neovim changes"
+  assert_eq "" "$lines" "run 2 prints no changed/created/... line"
   assert_not_contains "$OUT" "backed-up:" "no backup"
   assert_not_contains "$OUT" "created:" "nothing created"
   assert_eq "$before_backups" "$(backup_count)" "no new backup dir"

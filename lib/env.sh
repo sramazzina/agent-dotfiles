@@ -56,7 +56,6 @@ env_sudo() {
 #                the rest = detail). It is called inside $(...), so it must ONLY print: never call log
 #                or report_status there (their counters would be lost in the subshell).
 #   <id>_apply   makes the machine match (not called in DRY_RUN/CHECK).
-#   <id>_always  optional marker: apply on every real run even when the status is ok (neovim).
 #   <id>_report_only  optional marker: a "drift" status is reported, never applied (nvm + apt nodejs).
 # Check mode prints through report_status only. A failing apply sets FAILED=1 and never aborts env_main.
 env_step() {
@@ -69,12 +68,7 @@ env_step() {
     return 0
   fi
   case "$status" in
-    ok)
-      if [ "$DRY_RUN" != 1 ] && declare -F "${id}_always" >/dev/null; then
-        :  # fall through to apply
-      else
-        log "unchanged: $id"; return 0
-      fi ;;
+    ok) log "unchanged: $id"; return 0 ;;
     drift)
       if declare -F "${id}_report_only" >/dev/null; then
         log "unchanged: $id (drift: $detail)"; return 0

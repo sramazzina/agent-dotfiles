@@ -71,7 +71,7 @@ install.sh --help
 
 The last lines are `check: N ok, N missing, N drift, N skipped` and `aligned` or `not aligned`. Exit codes: `0` aligned, `1` not aligned, `2` platform refusal.
 
-Apt `nodejs` next to nvm is reported as `drift` and never removed by the installer. Remove it by hand (`sudo apt-get remove nodejs npm`) to get `aligned`. For neovim, `--check` reports only present or missing (no network). In `--check` the settings merge counts each differing key once, and no backup is made.
+Apt `nodejs` next to nvm is reported as `drift` and never removed by the installer. Remove it by hand (`sudo apt-get remove nodejs npm`) to get `aligned`. For neovim, `--check` compares the installed version with the pinned one (`ok`, `drift` or `missing`; no network). In `--check` the settings merge counts each differing key once, and no backup is made.
 
 ### Align an existing machine
 
@@ -80,7 +80,7 @@ Apt `nodejs` next to nvm is reported as `drift` and never removed by the install
 3. `./install.sh`.
 4. `./install.sh --check`: expect `aligned`. Open a new login shell.
 
-Re-running is safe and quiet: a run on an aligned machine prints `unchanged:` lines and changes nothing, with one exception: neovim is updated on every real run, so `changed: tool_neovim` is always printed. A report-only drift (apt `nodejs` next to nvm) prints `unchanged: tool_nvm (drift: apt nodejs also installed)` and is not fixed.
+Re-running is safe and quiet: a run on an aligned machine prints only `unchanged:` lines and changes nothing (neovim is pinned, so it is `unchanged` while the installed version matches). A report-only drift (apt `nodejs` next to nvm) prints `unchanged: tool_nvm (drift: apt nodejs also installed)` and is not fixed.
 
 ## Packages
 
@@ -101,7 +101,7 @@ On Mint and DGX OS the sources use `UBUNTU_CODENAME` from `/etc/os-release`.
 
 ## Tools
 
-One file per tool in `tools/`. They are installed only when missing, except neovim. The third-party user installers run as the user and never under sudo; none edit shell rc files (the repo `.zshrc` has the needed lines). `tools/install-nvim.sh` is the exception: it uses `sudo` itself to install into the system.
+One file per tool in `tools/`. They are installed only when missing, except neovim, which is also reinstalled when its version differs from the pin. The third-party user installers run as the user and never under sudo; none edit shell rc files (the repo `.zshrc` has the needed lines). `tools/install-nvim.sh` is the exception: it uses `sudo` itself to install into the system.
 
 | Tool | Detected by | Installed with |
 |---|---|---|
@@ -113,12 +113,12 @@ One file per tool in `tools/`. They are installed only when missing, except neov
 | serena | `~/.local/bin/serena` and `serena-hooks` | `uv tool install --python 3.13 --prerelease allow serena-agent` (right after uv; the `agents` component needs both commands) |
 | bun | `~/.bun/bin/bun` | official installer script |
 | nvm + Node LTS | `~/.nvm/nvm.sh` | official nvm script (latest release resolved at install time, `PROFILE=/dev/null`), then `nvm install --lts` |
-| neovim | `nvim` on `PATH` | `tools/install-nvim.sh --remove-apt`: runs on every real run and always updates to the latest release (removes the apt package) |
+| neovim | `nvim --version` equals the pinned version (`NVIM_VERSION` in `tools/neovim.sh`, now `0.12.7`) | `tools/install-nvim.sh -v <pinned> --remove-apt` (removes the apt package). Another version is reported as `drift` and fixed. To bump neovim, edit `NVIM_VERSION` in `tools/neovim.sh` |
 | lazygit, lazydocker, procs | `~/.local/bin/<name>` or on `PATH` | GitHub release asset for the architecture, into `~/.local/bin`; checksum verified when the release publishes one |
 
 Third-party scripts are used unpinned (latest) and rely on their own checksum checks.
 
-To add a tool: create `tools/<name>.sh` that defines `tool_<name>_status` (prints `ok`, `missing`, `drift` or `skipped`, optionally followed by a detail) and `tool_<name>_apply` (`-` in the name becomes `_`), then add `<name>` to `ENV_TOOLS` in `lib/env.sh`. Optional marker functions: `tool_<name>_always` (apply on every real run even when `ok`) and `tool_<name>_report_only` (a `drift` is reported, never applied). GitHub release tools can use `gh_release_tool_apply` from `lib/github_release.sh`. `--check` and `--dry-run` reuse `_status`, so each item has one source of truth.
+To add a tool: create `tools/<name>.sh` that defines `tool_<name>_status` (prints `ok`, `missing`, `drift` or `skipped`, optionally followed by a detail) and `tool_<name>_apply` (`-` in the name becomes `_`), then add `<name>` to `ENV_TOOLS` in `lib/env.sh`. Optional marker function: `tool_<name>_report_only` (a `drift` is reported, never applied). GitHub release tools can use `gh_release_tool_apply` from `lib/github_release.sh`. `--check` and `--dry-run` reuse `_status`, so each item has one source of truth.
 
 ## Shell
 

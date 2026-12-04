@@ -83,27 +83,51 @@ esac'
   assert_contains "$OUT" "changed: tool_bun" "bun changed"
 }
 
-test_neovim_runs_every_real_run_not_check() {
-  env_ready ubuntu debian noble; make_tools_ok
-  run_tools
-  assert_eq 1 "$(grep -c '^nvim-script --remove-apt$' "$TEST_HOME/calls.log")" "called once on real run"
-  assert_contains "$OUT" "changed: tool_neovim" "neovim changed"
-  : > "$TEST_HOME/calls.log"
-  run_tools --check
-  run_tools --dry-run
-  assert_not_contains "$(calls)" "nvim-script" "not called in check/dry-run"
+nvim_reports() {  # nvim_reports <version>: an nvim shim whose first line is "NVIM v<version>"
+  printf '#!/bin/sh\necho "NVIM v%s"\necho "Build type: Release"\n' "$1" > "$TEST_HOME/bin/nvim"
 }
 
-test_neovim_second_run_only_neovim_changes() {
+test_neovim_missing_installs_pinned_version() {
   env_ready ubuntu debian noble; make_tools_ok
+  rm "$TEST_HOME/bin/nvim"
+  run_tools
+  assert_eq 1 "$(grep -c '^nvim-script -v 0.12.7 --remove-apt$' "$TEST_HOME/calls.log")" "called once with the pin"
+  assert_contains "$OUT" "changed: tool_neovim" "neovim changed"
+}
+
+test_neovim_pinned_version_unchanged() {
+  env_ready ubuntu debian noble; make_tools_ok
+  nvim_reports 0.12.7
   run_tools
   assert_eq 0 "$RC" "rc"
-  local changed; changed="$(printf '%s\n' "$OUT" | grep '^changed: ' || true)"
-  assert_eq "changed: tool_neovim" "$changed" "only neovim changes"
+  assert_contains "$OUT" "unchanged: tool_neovim" "unchanged"
+  assert_not_contains "$(calls)" "nvim-script" "script not called"
+}
+
+test_neovim_other_version_is_drift_then_applied() {
+  env_ready ubuntu debian noble; make_tools_ok
+  nvim_reports 0.10.4
+  run_tools --check
+  assert_eq 1 "$RC" "check rc"
+  assert_contains "$OUT" "drift: tool_neovim" "drift in check"
+  assert_contains "$OUT" "installed 0.10.4, pinned 0.12.7" "detail"
+  run_tools
+  assert_eq 1 "$(grep -c '^nvim-script -v 0.12.7 --remove-apt$' "$TEST_HOME/calls.log")" "applied with the pin"
+  assert_contains "$OUT" "changed: tool_neovim" "changed"
+}
+
+test_neovim_check_and_dry_run_never_call_script() {
+  env_ready ubuntu debian noble; make_tools_ok
+  nvim_reports 0.10.4
+  run_tools --check
+  run_tools --dry-run
+  assert_contains "$OUT" "would apply: tool_neovim" "dry-run plan"
+  assert_not_contains "$(calls)" "nvim-script" "not called in check/dry-run"
 }
 
 test_neovim_failure_reported() {
   env_ready ubuntu debian noble; make_tools_ok
+  nvim_reports 0.10.4
   printf '#!/bin/sh\nexit 1\n' > "$TEST_HOME/nvim-script"
   run_tools
   assert_eq 1 "$RC" "rc"

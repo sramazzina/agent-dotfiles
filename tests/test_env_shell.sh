@@ -52,7 +52,7 @@ test_zshrc_link_idempotent() {
   run_shell
   assert_contains "$OUT" "unchanged: zshrc" "second run"
   assert_not_contains "$OUT" "note: move" "no note when already linked"
-  assert_eq "changed: tool_neovim" "$(printf %s "$OUT" | grep '^changed:')" "only neovim changes"
+  assert_eq "" "$(printf %s "$OUT" | grep "^changed:" || true)" "second run changes nothing"
   assert_eq 1 "$(backup_count)" "no new backup dir"
   assert_eq 0 "$RC" "rc"
 }
