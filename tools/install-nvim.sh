@@ -128,14 +128,24 @@ elif command -v wget >/dev/null 2>&1; then DL="wget"
 else die "curl or wget is required (or rerun with --deps)"; fi
 
 fetch() {  # fetch URL [DEST]  — without DEST it writes to stdout
-  local url="$1" out="${2:--}" auth=()
-  if [[ "$url" == https://api.github.com/* ]] && [ -n "${GITHUB_TOKEN:-}" ]; then
-    auth=(--header "Authorization: Bearer ${GITHUB_TOKEN}")
-  fi
+  local url="$1" out="${2:--}" use_auth=0 rc cfg
+  if [[ "$url" == https://api.github.com/* ]] && [ -n "${GITHUB_TOKEN:-}" ]; then use_auth=1; fi
+  # The token never goes on argv (visible in ps): curl reads the header from a pipe,
+  # wget reads it from a private (0600) config file that is removed right after.
   if [ "$DL" = "curl" ]; then
-    curl -fsSL --retry 3 --connect-timeout 15 "${auth[@]}" -o "$out" "$url"
+    if [ "$use_auth" = 1 ]; then
+      curl -fsSL --retry 3 --connect-timeout 15 -H @<(printf 'Authorization: Bearer %s' "$GITHUB_TOKEN") -o "$out" "$url"
+    else
+      curl -fsSL --retry 3 --connect-timeout 15 -o "$out" "$url"
+    fi
+  elif [ "$use_auth" = 1 ]; then
+    cfg="$(umask 077; mktemp)" || return 1
+    printf 'header = Authorization: Bearer %s\n' "$GITHUB_TOKEN" > "$cfg"
+    WGETRC="$cfg" wget -q --tries=3 --timeout=15 -O "$out" "$url"; rc=$?
+    rm -f "$cfg"
+    return "$rc"
   else
-    wget -q --tries=3 --timeout=15 "${auth[@]}" -O "$out" "$url"
+    wget -q --tries=3 --timeout=15 -O "$out" "$url"
   fi
 }
 

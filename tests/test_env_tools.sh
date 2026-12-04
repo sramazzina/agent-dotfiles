@@ -257,3 +257,10 @@ test_serena_failure_reported() {
   assert_eq 1 "$RC" "rc"
   assert_contains "$OUT" "failed: tool_serena" "failed"
 }
+
+test_install_nvim_token_never_on_argv() {
+  local hits
+  hits="$(grep -nE 'Bearer \$\{?GITHUB_TOKEN|--header[^#]*GITHUB_TOKEN|-H[[:space:]]+"[^"]*GITHUB_TOKEN' "$REPO_ROOT/tools/install-nvim.sh" || true)"
+  assert_eq "" "$hits" "no argv header carries the token"
+  assert_contains "$(cat "$REPO_ROOT/tools/install-nvim.sh")" "-H @<(printf" "curl reads the header from a pipe"
+}
