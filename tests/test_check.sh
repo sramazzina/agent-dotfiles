@@ -43,7 +43,7 @@ test_check_without_jq_finishes() {
   while IFS= read -r d; do
     [ -d "$d" ] || continue
     for f in "$d"/*; do
-      [ -x "$f" ] && [ ! -d "$f" ] || continue
+      { [ -x "$f" ] && [ ! -d "$f" ]; } || continue
       [ "$(basename "$f")" = jq ] && continue
       [ -e "$shim/$(basename "$f")" ] || ln -s "$f" "$shim/$(basename "$f")"
     done

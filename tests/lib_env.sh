@@ -93,7 +93,9 @@ run_install_clean_path() {
   if [ ! -L /bin ]; then ln -s /bin/* "$sb"/ 2>/dev/null || true; fi
   for n in $HIDDEN_CMDS; do rm -f "$sb/$n"; done
   set +e
+  # shellcheck disable=SC2034 # OUT and RC are read by the tests that call this helper
   OUT="$(env PATH="$TEST_HOME/bin:$sb" CONTEXT7_API_KEY=dummy "$REPO_ROOT/install.sh" --only env "$@" 2>&1)"
+  # shellcheck disable=SC2034 # read by the calling tests
   RC=$?
   set -e
 }
@@ -231,7 +233,7 @@ chmod +x "$HOME/.local/bin/uv"; : > "$HOME/.local/bin/uvx"; chmod +x "$HOME/.loc
   echo "key" > "$fx/key"
   echo '{"tag_name":"v0.40.0","assets":[]}' > "$fx/nvm.json"
   # GitHub release fixtures: one archive per tool, the binary prints its name
-  local assets sums
+  local assets
   for tool in lazygit lazydocker procs; do
     mkdir -p "$fx/$tool-d"; printf '#!/bin/sh\necho %s\n' "$tool" > "$fx/$tool-d/$tool"; chmod +x "$fx/$tool-d/$tool"
     case "$tool" in

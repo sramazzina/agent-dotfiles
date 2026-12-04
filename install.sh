@@ -32,7 +32,7 @@ main() {
       --dry-run) DRY_RUN=1 ;;
       --check) CHECK=1; DRY_RUN=1 ;;
       --only)
-        [ $# -ge 2 ] && [ -n "$2" ] || { usage >&2; exit 2; }
+        { [ $# -ge 2 ] && [ -n "$2" ]; } || { usage >&2; exit 2; }
         case "$2" in agents|env) ONLY="$2" ;; *) usage >&2; exit 2 ;; esac
         shift ;;
       --enable-dev)

@@ -239,7 +239,7 @@ test_serena_installs_via_uv_never_sudo() {
   assert_contains "$OUT" "changed: tool_serena" "changed"
   assert_contains "$(calls)" "uv tool install --python 3.13 --prerelease allow serena-agent" "uv args"
   assert_not_contains "$(grep '^sudo ' "$TEST_HOME/calls.log" || true)" "uv" "never sudo"
-  [ -x "$HOME/.local/bin/serena" ] && [ -x "$HOME/.local/bin/serena-hooks" ] || fail "binaries not created"
+  { [ -x "$HOME/.local/bin/serena" ] && [ -x "$HOME/.local/bin/serena-hooks" ]; } || fail "binaries not created"
 }
 
 test_serena_missing_when_only_one_binary() {

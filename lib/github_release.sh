@@ -51,7 +51,8 @@ install_release_binary() {
 
 _install_release_binary_in() {
   local url="$1" bin="$2" dest="$3" sums_url="$4" tmp="$5"
-  local name="${url##*/}" file="$tmp/$name" want got found
+  local name="${url##*/}" want got found
+  local file="$tmp/$name"
   curl -fsSL "$url" -o "$file" || { GH_RELEASE_ERROR="download failed"; return 1; }
   if [ -n "$sums_url" ]; then
     curl -fsSL "$sums_url" -o "$tmp/sums" || { GH_RELEASE_ERROR="checksum download failed"; return 1; }

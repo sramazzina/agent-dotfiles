@@ -44,6 +44,7 @@ fx_release() {
 }
 
 # fx_all <arch-names: lazygit lazydocker procs> -> all three releases with those arch names
+# shellcheck disable=SC2086 # each argument is a space-separated list of arch names: splitting is intended
 fx_all() {
   fx_release lazygit jesseduffield/lazygit v9.9.9 'lazygit_9.9.9_linux_ARCH.tar.gz' yes $1
   fx_release lazydocker jesseduffield/lazydocker v9.9.9 'lazydocker_9.9.9_Linux_ARCH.tar.gz' yes $2

@@ -10,6 +10,7 @@ ENV_SUDO_READY=0
 # Returns 2 (after logging "unsupported platform: <reason>") when the platform is not supported.
 env_platform_gate() {
   local file="${OS_RELEASE_FILE:-/etc/os-release}" id="" id_like="" vcode="" ucode=""
+  # shellcheck disable=SC1090 # $file is the runtime os-release path (OS_RELEASE_FILE), not known statically
   if [ -r "$file" ]; then
     id="$(. "$file" >/dev/null 2>&1; printf '%s' "${ID:-}")"
     id_like="$(. "$file" >/dev/null 2>&1; printf '%s' "${ID_LIKE:-}")"
@@ -119,6 +120,7 @@ env_link_to() {
 
 apt_universe_status() {
   local file="${OS_RELEASE_FILE:-/etc/os-release}" id="" id_like=""
+  # shellcheck disable=SC1090 # $file is the runtime os-release path (OS_RELEASE_FILE), not known statically
   if [ -r "$file" ]; then
     id="$(. "$file" >/dev/null 2>&1; printf '%s' "${ID:-}")"
     id_like="$(. "$file" >/dev/null 2>&1; printf '%s' "${ID_LIKE:-}")"
@@ -259,6 +261,7 @@ docker_status() {
 # Docker's apt path: Debian proper uses /linux/debian; Ubuntu and derivatives use /linux/ubuntu.
 docker_distro() {
   local file="${OS_RELEASE_FILE:-/etc/os-release}" id="" id_like=""
+  # shellcheck disable=SC1090 # $file is the runtime os-release path (OS_RELEASE_FILE), not known statically
   if [ -r "$file" ]; then
     id="$(. "$file" >/dev/null 2>&1; printf '%s' "${ID:-}")"
     id_like="$(. "$file" >/dev/null 2>&1; printf '%s' "${ID_LIKE:-}")"

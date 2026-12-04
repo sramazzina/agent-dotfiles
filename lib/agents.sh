@@ -257,6 +257,7 @@ enable_dev() {
       excl="$(git -C "$dir" rev-parse --git-path info/exclude)"
       case "$excl" in /*) ;; *) excl="$dir/$excl" ;; esac
       if [ "$DRY_RUN" = 0 ]; then
+        # shellcheck disable=SC2034 # FAILED is the run-wide flag read by install.sh
         { mkdir -p "$(dirname "$excl")" \
           && { [ ! -s "$excl" ] || [ -z "$(tail -c1 "$excl")" ] || printf '\n' >> "$excl"; } \
           && printf '%s\n' 'CLAUDE.local.md' >> "$excl"; } \
