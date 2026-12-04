@@ -137,11 +137,13 @@ test_env_sudo_runs_sudo_v_once() {
 
 test_env_sudo_failure() {
   setup_home; setup_env_shims
-  OUT="$(SHIM_FAIL=sudo; export SHIM_FAIL; source "$REPO_ROOT/lib/common.sh"; source "$REPO_ROOT/lib/env.sh"; DRY_RUN=0; CHECK=0; FAILED=0
+  OUT="$(PATH="$TEST_HOME/bin:$PATH"; SHIM_FAIL=sudo; export SHIM_FAIL; source "$REPO_ROOT/lib/common.sh"; source "$REPO_ROOT/lib/env.sh"; DRY_RUN=0; CHECK=0; FAILED=0
     env_sudo true && echo RC0; echo "FAILED=$FAILED")"
   assert_contains "$OUT" "failed: sudo" "loud"
   assert_contains "$OUT" "FAILED=1" "flag"
   assert_not_contains "$OUT" "RC0" "return 1"
+  # Guard: only the shim writes calls.log, so this proves the real /usr/bin/sudo never ran.
+  assert_contains "$(cat "$TEST_HOME/calls.log")" "sudo -v" "shim sudo was used"
 }
 
 test_env_sudo_refused_in_dry_run() {
