@@ -19,7 +19,7 @@ The user wants one repo and one command that configures a machine completely: sy
 4. The agent part can run alone (`--only agents`).
 5. Linux only. Windows stays in issue #35 (out of scope). Supported family: Debian/Ubuntu and derivatives (Mint, DGX OS) with `apt`, on x86_64 and aarch64.
 6. Install both `herdr` and herdr core (`hc`).
-7. Software list (below), including `gh` and `curl`; `dstat` dropped (not in Ubuntu 24.04); Node via nvm (LTS) instead of apt `nodejs`/`npm`; neovim always latest via the user's script; Docker installed only if missing. Added later the same day: `uv` and `bun` (script-installed tools, not apt) and `unzip` (the bun installer needs it).
+7. Software list (below), including `gh` and `curl`; `dstat` dropped (not in Ubuntu 24.04); Node via nvm (LTS) instead of apt `nodejs`/`npm`; neovim via the user's script (changed on 2026-12-04: pinned to a reference version, initially `0.12.7`, instead of latest); Docker installed only if missing. Added later the same day: `uv` and `bun` (script-installed tools, not apt) and `unzip` (the bun installer needs it).
 8. Rename: GitHub repo `sramazzina/agent-dotfiles` → `sramazzina/dotfiles`; dev clone directory `.../agent-dotfiles` → `.../dotfiles`. The anchor path `~/.agent-dotfiles` does NOT change (it is referenced by `@~/.agent-dotfiles/...` imports in every enabled project's `CLAUDE.local.md` and by the hook path in settings).
 9. Archive the `mydotfiles` GitHub repo after the merge (read-only, not deleted).
 
@@ -34,7 +34,7 @@ The user wants one repo and one command that configures a machine completely: sy
 ## Non-goals
 
 - Windows, macOS, non-apt distributions (the `env` component refuses them with a clear message; `agents` keeps today's behavior).
-- Keeping tools updated after install, except neovim (the script always targets latest). Claude Code auto-updates; herdr/hc/opencode have their own update commands.
+- Keeping tools updated after install. neovim is pinned to a reference version in the repo; bumping it is a one-line repo change. Claude Code auto-updates; herdr/hc/opencode have their own update commands.
 - Managing secrets or the content of `~/.config/exports/`.
 - git config, ssh config, systemd units, desktop settings.
 - Changing the anchor path `~/.agent-dotfiles`.
@@ -121,7 +121,7 @@ Installed with one `apt-get install -y` of the missing ones (`DEBIAN_FRONTEND=no
 
 ### Tools with their own installer
 
-One file per tool in `tools/<name>.sh`, each defining a detect check and an install step. Install only if missing, except neovim.
+One file per tool in `tools/<name>.sh`, each defining a detect check and an install step. Install only if missing; neovim also when its version differs from the pinned one.
 
 | Tool | Detect | Install |
 |---|---|---|
@@ -130,7 +130,7 @@ One file per tool in `tools/<name>.sh`, each defining a detect check and an inst
 | herdr core (`hc`) | `~/.local/bin/herdr-core` | `curl -fsSL https://releases.herdr.dev/core/install.sh \| sh` (creates `hc`) |
 | opencode | `~/.opencode/bin/opencode` | `curl -fsSL https://opencode.ai/v2/install \| bash -s -- --no-modify-path` |
 | nvm + Node LTS | `~/.nvm/nvm.sh` | official nvm install script with `PROFILE=/dev/null` (no rc edits), then `nvm install --lts` |
-| neovim | always run on install (not on `--check` / `--dry-run`) | `tools/install-nvim.sh --remove-apt` (imported from mydotfiles, translated; no `--deps`, apt list covers it). The script exits early when latest is installed; it uses `GITHUB_TOKEN` from the environment if set (rate limit). `--check` reports only present/missing (no network) |
+| neovim | `nvim --version` equals the pinned version (initially `0.12.7`): `ok`; other version: `drift`; absent: `missing` (no network) | `tools/install-nvim.sh -v <pinned> --remove-apt` (imported from mydotfiles, translated; no `--deps`, apt list covers it). Runs only when status is not `ok`. The script's `GITHUB_TOKEN` use (if any) must not put the token on a command line |
 | uv | `~/.local/bin/uv` | `curl -LsSf https://astral.sh/uv/install.sh \| env UV_NO_MODIFY_PATH=1 sh` (as user, no rc edits) |
 | bun | `~/.bun/bin/bun` | `curl -fsSL https://bun.sh/install \| bash` (as user; must not edit `~/.zshrc`, which already holds the guarded bun lines) |
 | lazygit | `command -v lazygit` | GitHub release asset for the arch (not in Ubuntu 24.04 apt) |

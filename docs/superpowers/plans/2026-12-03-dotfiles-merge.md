@@ -159,7 +159,7 @@
   - uv: `~/.local/bin/uv`; `curl -LsSf https://astral.sh/uv/install.sh | env UV_NO_MODIFY_PATH=1 sh`.
   - bun: `~/.bun/bin/bun`; `curl -fsSL https://bun.sh/install | bash`. The builder reads the current bun install script and prevents its shell rc edits (`~/.zshrc` may be the repo link; the repo `.zshrc` already holds guarded bun lines), and records how in the tool file header.
   - nvm: `ok` if `~/.nvm/nvm.sh` exists AND `nvm ls --no-colors lts/*` shows an installed LTS (run in a `bash -c` that sources nvm.sh); apply: official nvm install script with `PROFILE=/dev/null`, then `nvm install --lts`. If the apt `nodejs` package is installed, status is `drift` with detail `apt nodejs also installed` (report only; the apt package is not removed).
-  - neovim: status `ok` if `nvim` resolves, else `missing` (no network in status); apply runs `env_sudo`-free `"$REPO_ROOT/tools/install-nvim.sh" --remove-apt` (the script calls sudo itself) on EVERY real run (not on `--check`/`--dry-run`), even when status is `ok`.
+  - neovim: status `ok` if `nvim` resolves, else `missing` (no network in status); apply runs `env_sudo`-free `"$REPO_ROOT/tools/install-nvim.sh" --remove-apt` (the script calls sudo itself) on EVERY real run (not on `--check`/`--dry-run`), even when status is `ok`. (Superseded on 2026-12-04: neovim pinned to `0.12.7`, see spec tools table; applied only when the installed version differs.)
 - `ENV_TOOLS=(claude herdr herdr-core opencode uv bun nvm neovim lazygit lazydocker procs)` (last three come in Task 7).
 - Tests stub tool installers through the `curl` shim: knob `SHIM_CURL_BODY` (script text printed for any URL); a run that makes the installer create the expected file proves the pipe works.
 
