@@ -55,14 +55,27 @@ Per project, one at a time, the user names it:
 - **README** `981f402`: model routing, voice dictation, full enforced-settings list. Tests: 109 pass. All commits pushed; `~/.agent-dotfiles` in sync with `main`.
 - Note: the classifier denied a `git push origin main` after "procedi con la correzione" (not an explicit push request) — the push-policy `soft_deny` working as designed.
 
-### Dotfiles merge — design approved, plan written, execution NOT started
+### Dotfiles merge — Tasks 1–10 DONE, merged (PR #46, squash `7f42f55`, 2026-12-09)
 
-- Spec (approved 2026-12-03): `docs/superpowers/specs/2026-12-03-dotfiles-merge-design.md` (`e5d9dbb`).
-- Plan: `docs/superpowers/plans/2026-12-03-dotfiles-merge.md` (`7332c4d`), 12 tasks. Tasks 1–10 via `superpowers:subagent-driven-development` (Sonnet implementers + Sonnet per-task reviewers, Opus final whole-branch review), on a feature branch, then PR. Tasks 11 (align `sera01` with the user) and 12 (rename repo to `dotfiles`, archive mydotfiles, move dirs — last action of a session) are interactive, main agent only.
-- **Next step:** user said "parti" after reviewing the plan → create the feature branch and start Task 1.
-- User decisions recap (all in the spec): this repo is the base; mydotfiles agent files discarded; `env` + `agents` components (`--only`, `--check`); Debian/Ubuntu/Mint/DGX OS on x86_64/aarch64 (DGX Spark is arm64); Windows stays in #35; apt list + gh (GitHub repo) + curl; dstat dropped; Node via nvm LTS; neovim always latest via the user's script (`mydotfiles/nvim/install-nvim.sh`, untracked there; to be copied + translated); Docker only if missing; herdr + hc + opencode + Claude Code; repo rename B (`dotfiles`, anchor `~/.agent-dotfiles` unchanged); README fully rewritten with title `dotfiles`.
+- Spec `docs/superpowers/specs/2026-12-03-dotfiles-merge-design.md`, plan `docs/superpowers/plans/2026-12-03-dotfiles-merge.md` (both amended during execution, see below). Issues #36–#45 (one per Task 1–10, created after the fact, closed by the PR).
+- Delivered: `install.sh` = `env` (gate, apt + universe, bat/fd links, gh + Docker repos, tools, oh-my-zsh, `.zshrc` link, login shell) then `agents`; `--only agents|env`; read-only `--check` (`ok/missing/drift/skipped`, exit 0 aligned / 1 not / 2 gate). Code in `lib/{common,agents,env,github_release}.sh`, `tools/*.sh`, `packages/apt.txt`, `shell/zsh/`. README rewritten. 215 hermetic tests (PATH shims; opt-in stateful shims prove bare run 1 → quiet run 2 → `--check` aligned). shellcheck: no warnings beyond the 21 already on `main`.
+- Decisions taken during execution (now in spec/README): uv + bun added (script tools; bun run with `SHELL=/bin/sh` so it never edits `~/.zshrc`), `unzip` in apt list; serena-agent installed by env (`uv tool install --python 3.13 --prerelease allow serena-agent`, unpinned); nvm resolves its latest release at install time; **neovim pinned to 0.12.7** (`NVIM_VERSION` in `tools/neovim.sh`, user decision 2026-12-04; status ok/drift/missing, applied only when not ok); login shell not zsh and universe disabled report `drift`; env puts `~/.local/bin`, `~/.opencode/bin`, `~/.bun/bin` and nvm's Node bin on PATH for the run; `GITHUB_TOKEN` never on argv (incl. `tools/install-nvim.sh`, wget via 0600 `WGETRC` temp file) and unset in tests.
+- Known minors left: `install-nvim.sh` curl `--retry` may resend without auth; wget temp config left on SIGINT; apt `nodejs` + nvm is report-only drift (installer never removes it).
+- Not verified on a real machine yet.
+- **Housekeeping pending (classifier denied it to the agent):** delete branch `feat/dotfiles-merge` locally (`git branch -D feat/dotfiles-merge`) and on the remote (`git push origin --delete feat/dotfiles-merge`). Local `main` was reset to `origin/main` after the squash merge (the 3 pre-merge docs commits are inside `7f42f55`).
+
+### Next: plan Task 11 — align `sera01` (interactive, main agent, with the user)
+
+1. Update the installed clone: `git -C ~/.agent-dotfiles pull --ff-only` (it is on `main`; dev clone and origin are at `7f42f55`).
+2. `~/.agent-dotfiles/install.sh --check` → show the user the `missing`/`drift` list (names only, never values).
+3. User: rotate the GitHub PAT (also printed by a subagent on 2026-12-03 while it debugged Task 7) and the OpenRouter key; move secrets from `~/.zshrc` to `~/.config/exports/`; remove apt `nodejs`/`npm` by hand if `--check` should reach `aligned`. Wait for confirmation.
+4. `~/.agent-dotfiles/install.sh` (expect exit 0 or explained failures), then `--check` → `aligned`; user opens a new login shell (zsh, theme, `GITHUB_TOKEN` from exports).
+5. Record results here. Mint PC and DGX Spark (arm64) runs stay open live checks for the user.
+
+Then plan Task 12 (rename repo to `dotfiles`, archive mydotfiles, move dev dir + Claude project folder — last action of a session; each outward step needs the user's explicit go).
+
 - **Security:** this server's live `~/.zshrc` holds a GitHub PAT and an OpenRouter key in clear; they were printed in the 2026-12-03 session transcript. User advised to rotate both and move them to `~/.config/exports/` before Task 11. Never print `~/.zshrc` contents again.
-- Dev profile enabled for this repo on 2026-12-03 (`install.sh --enable-dev . --lang bash`; `CLAUDE.local.md` is git-excluded). First session will ask to approve the external import — accept.
+- Dev profile enabled for this repo on 2026-12-03 (`install.sh --enable-dev . --lang bash`; `CLAUDE.local.md` is git-excluded). Dev-profile reminders learned the hard way: create one issue per plan Task before execution; run `shellcheck` on changed Bash; include the Rule 15 Serena line in implementer prompts; at the end open the PR directly (no merge/PR menu), the user merges.
 - Pending outside this project: cardine live check of the `autoMode.allow` rule on the next PR, and of the new Rule 19 on the next merge (user reports).
 
 Optional: move root `HANDOFF-2026-11-23-bootstrap.md` into `docs/`.
