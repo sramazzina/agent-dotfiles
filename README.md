@@ -1,12 +1,134 @@
-# agent-dotfiles
+# dotfiles
 
-Personal, versioned configuration for coding agents: behavioral rules, skills and MCP server definitions. Cloned on every Linux server where agents run and wired into each agent's home configuration by `install.sh`.
+One command configures a whole Linux work environment: system packages, third-party apt repositories, developer tools, the zsh shell, and the versioned configuration for coding agents (behavioral rules, skills, MCP servers). Cloned on every Linux machine and applied by `install.sh`.
 
-Only Claude Code is wired today. The content is organised agent-neutrally so opencode, pi or goose can be added later (see `agents/*/NOTES.md`).
+`install.sh` has two components:
 
-- Design: [`docs/superpowers/specs/2026-11-23-agent-dotfiles-design.md`](docs/superpowers/specs/2026-11-23-agent-dotfiles-design.md)
+- `env`: apt packages, GitHub CLI and Docker repositories, tools, oh-my-zsh and `~/.zshrc`.
+- `agents`: the agent configuration (Claude Code today). The content is organised agent-neutrally so opencode, pi or goose can be added later (see `agents/*/NOTES.md`).
+
+Windows is out of scope (issue #35).
+
+- Design (environment merge): [`docs/superpowers/specs/2026-12-03-dotfiles-merge-design.md`](docs/superpowers/specs/2026-12-03-dotfiles-merge-design.md)
+- Design (agents): [`docs/superpowers/specs/2026-11-23-agent-dotfiles-design.md`](docs/superpowers/specs/2026-11-23-agent-dotfiles-design.md)
 - Bootstrap handoff: [`HANDOFF-2026-11-23-bootstrap.md`](HANDOFF-2026-11-23-bootstrap.md)
 - Verification results: [`docs/verification.md`](docs/verification.md)
+
+## Bootstrap a fresh machine
+
+```bash
+sudo apt-get install -y git
+git clone https://github.com/sramazzina/dotfiles.git ~/.agent-dotfiles
+~/.agent-dotfiles/install.sh
+```
+
+The clone goes to `~/.agent-dotfiles` on purpose. This path is the anchor: every project that enables the dev profile imports rules with `@~/.agent-dotfiles/...` in its `CLAUDE.local.md`, and the hook path in `~/.claude/settings.json` points there. The repo is named `dotfiles`, but the anchor and the backup directory `~/.agent-dotfiles-backups` keep their names. A clone in another location also works: the installer creates the anchor as a symlink to it.
+
+During the run itself, `env` puts `~/.local/bin`, `~/.opencode/bin` and `~/.bun/bin` (and the bin directory of the nvm default Node) on `PATH`, so the tools it just installed are found by the later steps and by `agents`. For interactive use you still need a new login shell: the login shell is now zsh, and the repo `.zshrc` puts these directories on `PATH`. If the installer added you to the `docker` group, log out and in again.
+
+Other machines that cloned the old `agent-dotfiles` URL keep working through the GitHub redirect. Update `origin` anyway:
+
+```bash
+git -C ~/.agent-dotfiles remote set-url origin https://github.com/sramazzina/dotfiles.git
+```
+
+## Supported platforms
+
+The `env` component targets Ubuntu 24.04-based systems: Ubuntu 24.04, Linux Mint 22, DGX OS 7. It needs `apt-get`, an `ID` or `ID_LIKE` of `debian` or `ubuntu` in `/etc/os-release`, and `x86_64` or `aarch64`. Older releases may lack packages (for example `eza` exists only in Ubuntu 24.04 or newer and Debian 13 or newer). The `universe` repository must be enabled; the installer enables it on Ubuntu-family systems with `add-apt-repository` (package `software-properties-common`, present on the desktop and server images of the target systems). On Debian proper the `apt_universe` item does not apply and is reported as `skipped`.
+
+On any other platform `env` stops with `unsupported platform: ...` and exit code 2. In a default run `agents` then does not start. `--only agents` skips the gate and keeps working on any system.
+
+## Components and flags
+
+```
+install.sh                           # env, then agents
+install.sh --only agents             # agent configuration only (agent-only machines)
+install.sh --only env
+install.sh --dry-run                 # show what would change; combinable with --only
+install.sh --check                   # read-only alignment report; combinable with --only
+install.sh --enable-dev <dir> [--lang <lang>]...   # dev profile in one project
+install.sh --help
+```
+
+- `--only agents|env` runs one component. `env` runs before `agents` because `agents` needs `claude`, `jq` and `gh`.
+- `--dry-run` prints each action prefixed `DRY-RUN ` and changes nothing. An `env` step that a real run would apply prints `DRY-RUN would apply: <step>`.
+- `--check` changes nothing and prints one line per item (see below).
+- `--enable-dev` cannot be combined with `--only` or `--check`. `--lang` needs `--enable-dev`.
+- Root work runs `sudo -v` lazily, just before the first step that needs root (a run with nothing to do as root never asks for a password). If sudo is unavailable, `env` fails loudly. The third-party user installers (Claude Code, herdr, hc, opencode, nvm, uv, bun, serena-agent) never run under sudo. `tools/install-nvim.sh` calls `sudo` by itself, so the neovim step may ask for the password separately.
+- A failing `env` step is reported, the other `env` steps still run, then `agents` runs. Exit code 1 if anything failed.
+- `GITHUB_TOKEN`, if set in the environment, is used for GitHub API calls (rate limit).
+
+### Alignment check
+
+`install.sh --check` compares the machine with the desired state, for both components: apt packages and repositories, tools, oh-my-zsh, `.zshrc` link, login shell, and the agent items (links, settings merge, MCP servers). It never prints secret values. Each item has one status:
+
+| Status | Meaning |
+|---|---|
+| `ok` | matches the repo |
+| `missing` | not installed or not linked (also: the package list is unreadable, there is no passwd entry for the user, or the key variable of an MCP server is unset) |
+| `drift` | present but different (for example `~/.zshrc` is a regular file, the login shell exists but is not zsh, `universe` is disabled, settings keys differ from the fragment) |
+| `skipped` | not applicable (for example `apt_universe` on Debian) or not attempted |
+
+The last lines are `check: N ok, N missing, N drift, N skipped` and `aligned` or `not aligned`. Exit codes: `0` aligned, `1` not aligned, `2` platform refusal.
+
+Apt `nodejs` next to nvm is reported as `drift` and never removed by the installer. Remove it by hand (`sudo apt-get remove nodejs npm`) to get `aligned`. For neovim, `--check` compares the installed version with the pinned one (`ok`, `drift` or `missing`; no network). In `--check` the settings merge counts each differing key once, and no backup is made.
+
+### Align an existing machine
+
+1. `./install.sh --check`: see what is missing or drifted.
+2. Move secrets and per-machine exports out of the old `~/.zshrc` into `~/.config/exports/` (see Shell).
+3. `./install.sh`.
+4. `./install.sh --check`: expect `aligned`. Open a new login shell.
+
+Re-running is safe and quiet: a run on an aligned machine prints only `unchanged:` lines and changes nothing (neovim is pinned, so it is `unchanged` while the installed version matches). A report-only drift (apt `nodejs` next to nvm) prints `unchanged: tool_nvm (drift: apt nodejs also installed)` and is not fixed.
+
+## Packages
+
+`packages/apt.txt` lists one package per line (comments allowed):
+
+`git jq zip unzip python3 fzf zsh ncdu duf ripgrep fd-find bat ranger zoxide eza glances iotop lsof rsync curl`
+
+Only the missing ones are installed, in one `apt-get install -y` (non-interactive). `unzip` is there because the bun installer needs it. After the install the installer links `~/.local/bin/bat` to `batcat` and `~/.local/bin/fd` to `fdfind` when the target exists and the link name is free. An existing `~/.local/bin/bat` or `fd` that is a regular file, or a link to something else, is never replaced.
+
+To add a package: add a line to `packages/apt.txt` and run `install.sh`.
+
+### Third-party apt repositories
+
+- GitHub CLI (`gh`): official GitHub apt repo (Ubuntu's `gh` is old). Keyring in `/etc/apt/keyrings`, source in `/etc/apt/sources.list.d/`.
+- Docker: installed only if `docker` is missing from `PATH`. Official Docker repo; packages `docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin`. The user is added to the `docker` group (log out and in again). An existing Docker is never touched.
+
+On Mint and DGX OS the sources use `UBUNTU_CODENAME` from `/etc/os-release`.
+
+## Tools
+
+One file per tool in `tools/`. They are installed only when missing, except neovim, which is also reinstalled when its version differs from the pin. The third-party user installers run as the user and never under sudo; none edit shell rc files (the repo `.zshrc` has the needed lines). `tools/install-nvim.sh` is the exception: it uses `sudo` itself to install into the system.
+
+| Tool | Detected by | Installed with |
+|---|---|---|
+| Claude Code | `~/.local/bin/claude` | official installer script |
+| herdr | `~/.local/bin/herdr` | official installer script |
+| herdr core (`hc`) | `~/.local/bin/herdr-core` | official installer script |
+| opencode | `~/.opencode/bin/opencode` | official installer script (`--no-modify-path`) |
+| uv | `~/.local/bin/uv` | official installer script (`UV_NO_MODIFY_PATH=1`) |
+| serena | `~/.local/bin/serena` and `serena-hooks` | `uv tool install --python 3.13 --prerelease allow serena-agent` (right after uv; the `agents` component needs both commands) |
+| bun | `~/.bun/bin/bun` | official installer script |
+| nvm + Node LTS | `~/.nvm/nvm.sh` | official nvm script (latest release resolved at install time, `PROFILE=/dev/null`), then `nvm install --lts` |
+| neovim | `nvim --version` equals the pinned version (`NVIM_VERSION` in `tools/neovim.sh`, now `0.12.7`) | `tools/install-nvim.sh -v <pinned> --remove-apt` (removes the apt package). Another version is reported as `drift` and fixed. To bump neovim, edit `NVIM_VERSION` in `tools/neovim.sh` |
+| lazygit, lazydocker, procs | `~/.local/bin/<name>` or on `PATH` | GitHub release asset for the architecture, into `~/.local/bin`; checksum verified when the release publishes one |
+
+Third-party scripts are used unpinned (latest) and rely on their own checksum checks.
+
+To add a tool: create `tools/<name>.sh` that defines `tool_<name>_status` (prints `ok`, `missing`, `drift` or `skipped`, optionally followed by a detail) and `tool_<name>_apply` (`-` in the name becomes `_`), then add `<name>` to `ENV_TOOLS` in `lib/env.sh`. Optional marker function: `tool_<name>_report_only` (a `drift` is reported, never applied). GitHub release tools can use `gh_release_tool_apply` from `lib/github_release.sh`. `--check` and `--dry-run` reuse `_status`, so each item has one source of truth.
+
+## Shell
+
+- `shell/zsh/.zshrc` and `shell/zsh/themes/robbyrussell.zsh-theme` are the sources.
+- oh-my-zsh is installed unattended if `~/.oh-my-zsh` is missing, with the plugins `zsh-autosuggestions` and `zsh-syntax-highlighting`. The theme is symlinked into `$ZSH_CUSTOM/themes/`.
+- `~/.zshrc` becomes a symlink to the repo file. The old file is backed up under `~/.agent-dotfiles-backups/<timestamp>/`. The installer then prints the names (never the values) of variables the old file exported and the new one does not set: `note: move to ~/.config/exports/: ...`. It parses the old file statically and never sources it.
+- If the login shell is not zsh, the installer runs `sudo chsh -s "$(command -v zsh)" "$USER"` (`--check` reports `drift` for an existing user with another shell).
+- The repo `.zshrc` puts `~/.local/bin` and `~/.opencode/bin` on `PATH`, initialises nvm, keeps the guarded bun and sdkman lines, and loads `~/.config/exports/` through `load_exports`.
+
+Secrets and per-machine values (API keys, hosts) belong in `~/.config/exports/`, never in this repo. The installer does not manage the content of that directory.
 
 ## Rule layers
 
@@ -30,26 +152,26 @@ skills/                skills (serena-query-project)
 mcp/servers.json       neutral MCP manifest (secrets referenced by env-var name only)
 agents/claude/         Claude entry files + settings.fragment.json
 agents/{opencode,pi,goose}/NOTES.md   notes for future adapters
-install.sh             Claude Code installer
+install.sh             entry point (components, flags)
+lib/                   common.sh, env.sh, agents.sh, github_release.sh
+packages/apt.txt       apt package list
+tools/                 one file per tool (+ install-nvim.sh)
+shell/zsh/             .zshrc and oh-my-zsh theme
 tests/                 installer tests
 docs/                  specs, plans, verification, handoffs
 ```
 
-## Prerequisites
+## Agents component
 
-`install.sh` never installs anything. Required: `jq` and `claude` (without them the settings and MCP steps are skipped and the run exits 1). Also checked and reported when missing: `git`, `gh`, `serena`, `serena-hooks`, `uvx`, `node`, `npx`. `claude` and `gh` should be logged in.
-
-## Install
+`./install.sh --only agents` runs only this part, on any system (no platform gate, nothing installed). Prerequisites: `jq` and `claude` (without them the settings and MCP steps are skipped and the run exits 1). Also checked and reported when missing: `git`, `gh`, `serena`, `serena-hooks`, `uvx`, `node`, `npx`. `claude` and `gh` should be logged in. A default run installs these through the `env` component first (`serena-agent` included, through uv). `--only agents` installs nothing and does not change `PATH`: the commands must already be on it.
 
 ```bash
-git clone git@github.com:sramazzina/agent-dotfiles.git ~/.agent-dotfiles   # any location works
-cd ~/.agent-dotfiles
-export CONTEXT7_API_KEY=...        # needed only for the first context7 registration on a server
-./install.sh --dry-run             # review
-./install.sh
+export CONTEXT7_API_KEY=...        # needed only for the first context7 registration on a machine
+./install.sh --only agents --dry-run    # review
+./install.sh --only agents
 ```
 
-The installer is idempotent: re-running with nothing to change prints `unchanged:` lines and creates no backup. What it does:
+What it does:
 
 - Creates the anchor `~/.agent-dotfiles` (symlink to the clone; if the clone is already there it is left as-is). All imports use this anchor.
 - Symlinks `~/.claude/CLAUDE.md`, `~/.claude/profiles/dev.md`, and each skill into `~/.claude/skills/`. `~/.claude/skills/synced` is never touched.
@@ -57,7 +179,7 @@ The installer is idempotent: re-running with nothing to change prints `unchanged
 
   Enforced settings: `permissions.defaultMode: auto`, `env.CLAUDE_CODE_SUBAGENT_MODEL: sonnet`, the Serena and guard hooks, `statusLine` (ccstatusline), `idleCompaction: false`, `enabledPlugins` (superpowers, playwright), `skillOverrides`, and the `autoMode` block (see the guard section). `language: italian` is also enforced; any local `voice` key is left untouched.
 - Registers the MCP servers in `mcp/servers.json` at user scope via `claude mcp add`. An existing server with a different definition is reported as drift and never overwritten.
-- Backs up anything it replaces to `~/.agent-dotfiles-backups/<YYYYmmdd-HHMMSS>[-N]/` (path preserved relative to `$HOME`). The directory is created only when something is backed up.
+- Backs up anything it replaces (agent files and `~/.zshrc`) to `~/.agent-dotfiles-backups/<YYYYmmdd-HHMMSS>[-N]/` (path preserved relative to `$HOME`). The directory is created only when something is backed up.
 
 ### Summary lines and exit codes
 
@@ -68,18 +190,18 @@ Every action prints one line; in `--dry-run` each line is prefixed `DRY-RUN ` an
 | `linked:` / `unchanged:` | symlink created / already correct; `unchanged:` also covers settings and ignore entries |
 | `created:` / `appended:` | `--enable-dev`: `CLAUDE.local.md` created / import (or git exclude entry) appended |
 | `backed-up:` | existing file moved (or, for settings.json, copied) to the backup dir |
-| `changed: settings.<key>` / `seeded: settings.<key>` | enforced key changed / seeded key added |
+| `changed: settings.<key>` / `seeded: settings.<key>` | enforced key changed / seeded key added; `changed: <item>` also marks an applied `env` step |
 | `mcp-added:` / `mcp-ok:` / `drift:` | server registered / matches manifest / differs (left alone) |
 | `missing:` | prerequisite not found |
 | `stale:` | link into this clone whose source is gone (reported, never deleted) |
 | `skipped: <what>` | step not attempted (e.g. `skipped: mcp context7 (env CONTEXT7_API_KEY unset)`); `--enable-dev` may print `skipped: ignore (not a git repo)` and `skipped: dev-profile-check (run install.sh first)` |
 | `failed: <what>` | hard failure (e.g. `failed: link <target>`, `failed: mcp (invalid manifest)`) |
 
-Exit codes: `0` ok; `1` a `failed:` line, a missing `jq`/`claude`, or a skipped MCP/settings step; `2` usage error (including `--enable-dev` with a missing or empty directory argument).
+Exit codes: `0` ok; `1` a `failed:` line, a missing `jq`/`claude`, a skipped MCP/settings step, or (with `--check`) a machine that is not aligned; `2` usage error (including `--enable-dev` with a missing or empty directory argument) or an `env` platform refusal.
 
 ### MCP and secrets
 
-`CONTEXT7_API_KEY` must be exported for the first registration on a server; the manifest references it by name only. Caveat: the value is passed to `claude mcp add -H` on the command line, so it is briefly visible in the process list (a CLI limitation); the installer never prints it. Servers already registered are only compared, never rewritten, so later runs do not need the variable.
+`CONTEXT7_API_KEY` must be exported for the first registration on a machine; the manifest references it by name only. Caveat: the value is passed to `claude mcp add -H` on the command line, so it is briefly visible in the process list (a CLI limitation); the installer never prints it. Servers already registered are only compared, never rewritten, so later runs do not need the variable.
 
 ## Enable the dev profile in a project
 
@@ -163,7 +285,7 @@ Upgrade from the old layout: `install.sh` no longer links `rules/`, and never de
 
 ## Editing rules
 
-Edit the files in this repo and commit. Symlinks mean changes are live without re-running `install.sh`. Re-run it only after adding new skill files (new links) or changing `settings.fragment.json` or `mcp/servers.json`. New language files need no re-run: projects import them by path.
+Edit the files in this repo and commit. Symlinks mean changes are live without re-running `install.sh`. Re-run it only after adding new skill files (new links) or changing `settings.fragment.json` or `mcp/servers.json`. For these agent-only edits run `./install.sh --only agents`: a default run also runs `env`. New language files need no re-run: projects import them by path.
 
 ## Never versioned
 

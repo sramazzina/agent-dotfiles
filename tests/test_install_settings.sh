@@ -113,7 +113,7 @@ test_settings_jq_missing() {
     ln -s "$(command -v "$t")" "$sb/$t"
   done
   set +e
-  OUT="$(env PATH="$sb" "$REPO_ROOT/install.sh" 2>&1)"
+  OUT="$(env PATH="$sb" "$REPO_ROOT/install.sh" --only agents 2>&1)"
   RC=$?
   set -e
   assert_eq "1" "$RC" "exit code"

@@ -107,3 +107,16 @@ test_mcp_invalid_manifest_fails() {
   assert_eq 1 "$RC" "exit"
   assert_contains "$OUT" "failed: mcp (invalid manifest)" "line"
 }
+
+test_mcp_secret_missing_in_check_is_missing_not_failure() {
+  setup_home
+  NO_CONTEXT7_KEY=1 run_install --check
+  assert_contains "$OUT" "missing: mcp context7 (env CONTEXT7_API_KEY unset)" "reported as missing"
+  assert_not_contains "$OUT" "skipped: mcp" "not a skip in check"
+  assert_contains "$OUT" "not aligned" "verdict"
+  assert_not_contains "$(cat "$TEST_HOME/claude.log" 2>/dev/null || true)" "context7" "nothing added"
+  # a real run keeps the old behavior: skipped line and exit 1
+  NO_CONTEXT7_KEY=1 run_install
+  assert_eq 1 "$RC" "real run exit"
+  assert_contains "$OUT" "skipped: mcp context7 (env CONTEXT7_API_KEY unset)" "real run skipped"
+}
