@@ -128,7 +128,10 @@ make_tools_ok() {
   : > "$HOME/.local/bin/uv"; : > "$HOME/.opencode/bin/opencode"; : > "$HOME/.bun/bin/bun"
   local b
   for b in serena serena-hooks; do printf '#!/bin/sh\n' > "$HOME/.local/bin/$b"; chmod +x "$HOME/.local/bin/$b"; done
-  printf 'nvm() { echo "lts/iron -> v20.18.0"; }\n' > "$HOME/.nvm/nvm.sh"
+  # real nvm 0.41: `nvm version "lts/*"` prints the resolved version (rc 0) or N/A (rc 3)
+  cat > "$HOME/.nvm/nvm.sh" <<'NVM'
+nvm() { if [ "$1 $2" = "version lts/*" ]; then echo v20.18.0; else return 1; fi; }
+NVM
   make_shell_ok
   local t
   for t in nvim lazygit lazydocker procs; do
@@ -228,7 +231,7 @@ UVSHIM
 chmod +x "$HOME/.local/bin/uv"; : > "$HOME/.local/bin/uvx"; chmod +x "$HOME/.local/bin/uvx"'
   fx_installer opencode 'mkdir -p "$HOME/.opencode/bin"; : > "$HOME/.opencode/bin/opencode"'
   fx_installer bun 'mkdir -p "$HOME/.bun/bin"; : > "$HOME/.bun/bin/bun"'
-  fx_installer nvm 'mkdir -p "$HOME/.nvm"; printf "nvm() { echo \"lts/iron -> v20.18.0\"; }\n" > "$HOME/.nvm/nvm.sh"'
+  fx_installer nvm 'mkdir -p "$HOME/.nvm"; printf "nvm() { if [ \"\$1 \$2\" = \"version lts/*\" ]; then echo v20.18.0; fi; }\n" > "$HOME/.nvm/nvm.sh"'
   fx_installer omz 'mkdir -p "$HOME/.oh-my-zsh"; : > "$HOME/.oh-my-zsh/oh-my-zsh.sh"; [ -e "$HOME/.zshrc" ] || echo "# oh-my-zsh template" > "$HOME/.zshrc"'
   echo "key" > "$fx/key"
   echo '{"tag_name":"v0.40.0","assets":[]}' > "$fx/nvm.json"

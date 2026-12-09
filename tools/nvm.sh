@@ -4,13 +4,14 @@
 # PROFILE=/dev/null makes the script skip every shell rc edit (documented in the nvm README); the
 # repo .zshrc already carries the nvm init.
 
-# ok: nvm.sh exists and an LTS line shows a full installed version ("lts/iron -> v20.18.0"; not-installed
-# lines end in "(-> N/A)"). No network. drift: nvm is ok but the apt nodejs package is installed too
-# (report only: tool_nvm_report_only tells env_step not to "fix" it; the apt package is not removed).
+# ok: nvm.sh exists and `nvm version "lts/*"` prints a full installed version ("v20.18.0"; when no LTS
+# is installed nvm prints "N/A" and exits 3). No network. drift: nvm is ok but the apt nodejs package is
+# installed too (report only: tool_nvm_report_only tells env_step not to "fix" it; the apt package is
+# not removed).
 tool_nvm_status() {
   [ -r "$HOME/.nvm/nvm.sh" ] || { echo missing; return 0; }
-  if ! NVM_DIR="$HOME/.nvm" bash -c '. "$NVM_DIR/nvm.sh" >/dev/null 2>&1; nvm ls --no-colors "lts/*"' 2>/dev/null \
-    | grep -E -- '-> v[0-9]+\.[0-9]+\.[0-9]+' | grep -qv 'N/A'; then
+  if ! NVM_DIR="$HOME/.nvm" bash -c '. "$NVM_DIR/nvm.sh" >/dev/null 2>&1; nvm version "lts/*"' 2>/dev/null \
+    | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
     echo missing
     return 0
   fi
