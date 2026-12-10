@@ -8,7 +8,7 @@ test_settings_created_when_absent() {
   S="$HOME/.claude/settings.json"
   [ -f "$S" ] || fail "settings not created"
   assert_file_mode "$S" 600
-  assert_eq "true" "$(jq --slurpfile f "$FRAG" '(.statusLine == $f[0].enforce.statusLine) and (.hooks == $f[0].enforce.hooks) and (.model == $f[0].seed.model) and (.effortLevel == $f[0].seed.effortLevel) and (.env.CLAUDE_CODE_SUBAGENT_MODEL == "sonnet") and (.idleCompaction == false)' "$S")" "enforce+seed"
+  assert_eq "true" "$(jq --slurpfile f "$FRAG" '(.statusLine == $f[0].enforce.statusLine) and (.hooks == $f[0].enforce.hooks) and (.model == $f[0].seed.model) and (.effortLevel == $f[0].seed.effortLevel) and (.env.CLAUDE_CODE_SUBAGENT_MODEL == "sonnet") and (.idleCompaction == false) and (.attribution == {"commit":"","pr":"","sessionUrl":false})' "$S")" "enforce+seed"
   assert_contains "$OUT" "changed: settings.hooks" "changed"
   assert_contains "$OUT" "seeded: settings.model" "seeded"
 }
@@ -38,6 +38,29 @@ test_settings_idle_compaction_enforced() {
   run_install
   assert_eq "true" "$(jq '.idleCompaction == false' "$HOME/.claude/settings.json")" "idleCompaction"
   assert_contains "$OUT" "changed: settings.idleCompaction" "changed"
+}
+
+test_settings_attribution_enforced() {
+  setup_home
+  mkdir -p "$HOME/.claude"
+  echo '{"attribution":{"commit":"Co-Authored-By: X","pr":"footer","sessionUrl":true}}' > "$HOME/.claude/settings.json"
+  run_install
+  assert_eq '{"commit":"","pr":"","sessionUrl":false}' "$(jq -c .attribution "$HOME/.claude/settings.json")" "attribution"
+  assert_contains "$OUT" "changed: settings.attribution" "changed"
+  run_install
+  assert_not_contains "$OUT" "changed: settings.attribution" "idempotent"
+}
+
+test_settings_attribution_enforced_from_other_shapes() {
+  local start
+  for start in 'false' '{"commit":"x"}'; do
+    setup_home
+    mkdir -p "$HOME/.claude"
+    echo "{\"attribution\":$start}" > "$HOME/.claude/settings.json"
+    run_install
+    assert_eq '{"commit":"","pr":"","sessionUrl":false}' "$(jq -c .attribution "$HOME/.claude/settings.json")" "attribution from $start"
+    assert_contains "$OUT" "changed: settings.attribution" "changed from $start"
+  done
 }
 
 test_settings_seed_not_overwritten() {
