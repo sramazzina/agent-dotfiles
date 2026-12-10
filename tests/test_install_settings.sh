@@ -51,6 +51,18 @@ test_settings_attribution_enforced() {
   assert_not_contains "$OUT" "changed: settings.attribution" "idempotent"
 }
 
+test_settings_attribution_enforced_from_other_shapes() {
+  local start
+  for start in 'false' '{"commit":"x"}'; do
+    setup_home
+    mkdir -p "$HOME/.claude"
+    echo "{\"attribution\":$start}" > "$HOME/.claude/settings.json"
+    run_install
+    assert_eq '{"commit":"","pr":"","sessionUrl":false}' "$(jq -c .attribution "$HOME/.claude/settings.json")" "attribution from $start"
+    assert_contains "$OUT" "changed: settings.attribution" "changed from $start"
+  done
+}
+
 test_settings_seed_not_overwritten() {
   setup_home
   mkdir -p "$HOME/.claude"
