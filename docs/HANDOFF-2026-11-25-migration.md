@@ -61,20 +61,30 @@ Per project, one at a time, the user names it:
 - Delivered: `install.sh` = `env` (gate, apt + universe, bat/fd links, gh + Docker repos, tools, oh-my-zsh, `.zshrc` link, login shell) then `agents`; `--only agents|env`; read-only `--check` (`ok/missing/drift/skipped`, exit 0 aligned / 1 not / 2 gate). Code in `lib/{common,agents,env,github_release}.sh`, `tools/*.sh`, `packages/apt.txt`, `shell/zsh/`. README rewritten. 215 hermetic tests (PATH shims; opt-in stateful shims prove bare run 1 → quiet run 2 → `--check` aligned). shellcheck: no warnings beyond the 21 already on `main`.
 - Decisions taken during execution (now in spec/README): uv + bun added (script tools; bun run with `SHELL=/bin/sh` so it never edits `~/.zshrc`), `unzip` in apt list; serena-agent installed by env (`uv tool install --python 3.13 --prerelease allow serena-agent`, unpinned); nvm resolves its latest release at install time; **neovim pinned to 0.12.7** (`NVIM_VERSION` in `tools/neovim.sh`, user decision 2026-12-04; status ok/drift/missing, applied only when not ok); login shell not zsh and universe disabled report `drift`; env puts `~/.local/bin`, `~/.opencode/bin`, `~/.bun/bin` and nvm's Node bin on PATH for the run; `GITHUB_TOKEN` never on argv (incl. `tools/install-nvim.sh`, wget via 0600 `WGETRC` temp file) and unset in tests.
 - Known minors left: `install-nvim.sh` curl `--retry` may resend without auth; wget temp config left on SIGINT; apt `nodejs` + nvm is report-only drift (installer never removes it).
-- Not verified on a real machine yet.
-- **Housekeeping pending (classifier denied it to the agent):** delete branch `feat/dotfiles-merge` locally (`git branch -D feat/dotfiles-merge`) and on the remote (`git push origin --delete feat/dotfiles-merge`). Local `main` was reset to `origin/main` after the squash merge (the 3 pre-merge docs commits are inside `7f42f55`).
+- First real-machine run: sera01, 2026-12-09/10 (see Task 11 below). Mint PC and DGX Spark (arm64) still open.
+- Branch `feat/dotfiles-merge` deleted locally and on the remote (2026-12-09, on the user's explicit request).
 
-### Next: plan Task 11 — align `sera01` (interactive, main agent, with the user)
+### Task 11 — align `sera01` (2026-12-09/10, in progress)
 
-1. Update the installed clone: `git -C ~/.agent-dotfiles pull --ff-only` (it is on `main`; dev clone and origin are at `7f42f55`).
-2. `~/.agent-dotfiles/install.sh --check` → show the user the `missing`/`drift` list (names only, never values).
-3. User: rotate the GitHub PAT (also printed by a subagent on 2026-12-03 while it debugged Task 7) and the OpenRouter key; move secrets from `~/.zshrc` to `~/.config/exports/`; remove apt `nodejs`/`npm` by hand if `--check` should reach `aligned`. Wait for confirmation.
-4. `~/.agent-dotfiles/install.sh` (expect exit 0 or explained failures), then `--check` → `aligned`; user opens a new login shell (zsh, theme, `GITHUB_TOKEN` from exports).
-5. Record results here. Mint PC and DGX Spark (arm64) runs stay open live checks for the user.
+Done:
+- Installed clone pulled; first `--check`: 22 ok, 6 missing, 1 drift.
+- User rotated the GitHub PAT and the OpenRouter key and moved them to `~/.config/exports/secrets` (agent set mode `600`; it was `664`). How they leaked on 2026-12-03, from the transcripts: a `diff mydotfiles/.zshrc ~/.zshrc` in the main session printed the export lines; a subagent printed the test `calls.log` that held the real token on a `curl` argv (fixed in PR #46).
+- `install.sh` run by the user (sudo needed for apt). `tool_nvm` and `tool_procs` failed with HTTP 401: the shell still exported the old, revoked `GITHUB_TOKEN`. Rerun of `--only env` with the new token: exit 0. Old shells (and Claude sessions started before) keep the stale token until restarted.
+- `~/.zshrc` is now the repo link. Its backup (old secrets in clear) was deleted on the user's request.
+- Found on the real run: `tool_nvm_status` always `missing` with real nvm 0.41 → #47, PR #48 merged (`4dccf62`, 216 tests).
+- PR #48 went out with the "Generated with Claude Code" footer (agent followed the harness reminder over the Commit hygiene rule; footer removed). Fix at the source: #49, PR #50 merged (`4f331f2`, 217 tests) enforces `attribution: {commit: "", pr: "", sessionUrl: false}`; applied on sera01, and the harness reminder now says no attribution. Memory note `no-attribution-footer` added.
+- Current `--check`: 28 ok, 0 missing, **1 drift: `tool_nvm` (apt `nodejs` 18.19 + `npm` 9.2 also installed)**.
+
+Open (user decides):
+1. Remove apt `nodejs`/`npm` (`sudo apt remove nodejs npm`, after checking nothing on sera01 needs system node) or accept the drift.
+2. `gh` keeps the old revoked PAT in `~/.config/gh/hosts.yml`, so `gh auth status` exits 1 and the installer logs `skipped: gh-auth (not logged in)`. Fix: `gh auth logout -h github.com -u sramazzina` (env `GITHUB_TOKEN` keeps working) or `gh auth login` again.
+3. New login shell check (zsh, theme, `GITHUB_TOKEN` set).
+4. Delete the 6 older backups in `~/.agent-dotfiles-backups/` (Claude `settings.json`/`CLAUDE.md` copies, 2026-11-24 … 2026-12-03; no secrets) and the new `20261210-090036` one from the attribution run.
+5. Optional: remove the token-bearing lines from the 2026-12-03 transcripts (values already rotated).
 
 Then plan Task 12 (rename repo to `dotfiles`, archive mydotfiles, move dev dir + Claude project folder — last action of a session; each outward step needs the user's explicit go).
 
-- **Security:** this server's live `~/.zshrc` holds a GitHub PAT and an OpenRouter key in clear; they were printed in the 2026-12-03 session transcript. User advised to rotate both and move them to `~/.config/exports/` before Task 11. Never print `~/.zshrc` contents again.
+- **Security:** secrets now live in `~/.config/exports/secrets` (mode `600`); the old values were rotated on 2026-12-09. Never print that file, `~/.zshrc`, or env values; compare tokens by hash only.
 - Dev profile enabled for this repo on 2026-12-03 (`install.sh --enable-dev . --lang bash`; `CLAUDE.local.md` is git-excluded). Dev-profile reminders learned the hard way: create one issue per plan Task before execution; run `shellcheck` on changed Bash; include the Rule 15 Serena line in implementer prompts; at the end open the PR directly (no merge/PR menu), the user merges.
 - Pending outside this project: cardine live check of the `autoMode.allow` rule on the next PR, and of the new Rule 19 on the next merge (user reports).
 
