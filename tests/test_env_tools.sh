@@ -150,7 +150,7 @@ test_nvm_drift_when_apt_nodejs() {
 
 test_nvm_missing_without_installed_lts() {
   env_ready ubuntu debian noble; make_tools_ok
-  printf 'nvm() { echo "lts/iron -> v20.18.0 (-> N/A)"; }\n' > "$HOME/.nvm/nvm.sh"
+  printf 'nvm() { if [ "$1 $2" = "version lts/*" ]; then echo N/A; return 3; fi; return 1; }\n' > "$HOME/.nvm/nvm.sh"
   run_tools --check
   assert_contains "$OUT" "missing: tool_nvm" "no installed LTS"
 }
@@ -161,7 +161,7 @@ test_nvm_apply_profile_devnull_then_install_lts() {
   local body
   body='echo "nvm-profile: [${PROFILE:-unset}]" >> "'"$TEST_HOME"'/calls.log"
 mkdir -p "$HOME/.nvm"
-printf "nvm() { echo \"nvm-cmd: \$*\" >> \"%s/calls.log\"; echo \"lts/iron -> v20.18.0\"; }\n" "'"$TEST_HOME"'" > "$HOME/.nvm/nvm.sh"'
+printf "nvm() { echo \"nvm-cmd: \$*\" >> \"%s/calls.log\"; if [ \"\$1 \$2\" = \"version lts/*\" ]; then echo v20.18.0; fi; }\n" "'"$TEST_HOME"'" > "$HOME/.nvm/nvm.sh"'
   SHIM_CURL_API_BODY='{"tag_name":"v9.9.9"}' SHIM_CURL_MATCH=nvm-sh SHIM_CURL_BODY="$body" run_tools
   assert_contains "$(calls)" "api.github.com/repos/nvm-sh/nvm/releases/latest" "latest tag resolved"
   assert_contains "$(calls)" "raw.githubusercontent.com/nvm-sh/nvm/v9.9.9/install.sh" "nvm url uses resolved tag"

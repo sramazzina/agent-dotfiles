@@ -156,7 +156,8 @@ test_nvm_node_on_path_for_agents() {
 nvm() {
   case "$1 $2" in
     "which default") echo "$HOME/.nvm/node/bin/node" ;;
-    *) echo "lts/iron -> v20.18.0" ;;
+    "version lts/*") echo v20.18.0 ;;
+    *) return 1 ;;
   esac
 }
 NVM
