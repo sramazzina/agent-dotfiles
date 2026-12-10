@@ -96,6 +96,11 @@
       "refreshInterval": 10
     },
     "idleCompaction": false,
+    "attribution": {
+      "commit": "",
+      "pr": "",
+      "sessionUrl": false
+    },
     "language": "italian",
     "enabledPlugins": {
       "superpowers@superpowers-marketplace": true,
