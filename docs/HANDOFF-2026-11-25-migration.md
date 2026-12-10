@@ -1,4 +1,4 @@
-# HANDOFF — 2026-11-25 — project migration (#14) progress (supersedes HANDOFF-2026-11-25-resume.md)
+# HANDOFF — 2026-11-25 — project migration (#14) and dotfiles merge progress (last update 2026-12-10; supersedes HANDOFF-2026-11-25-resume.md)
 
 Conversation language with the user: Italian. Artifacts: English. Dev clone: `/home/sramazzina/work/sramazzina/agent-dotfiles` (the older handoff named a wrong path under `work/serasoft/`). Installed clone: `~/.agent-dotfiles` (on `main`; may lag the dev clone by docs-only commits — `git -C ~/.agent-dotfiles pull` when convenient). All projects live under `/home/sramazzina/work/serasoft/`.
 
@@ -81,9 +81,15 @@ Done:
 
 Still open as live checks for the user: Mint PC and DGX Spark (arm64) runs.
 
-### Next: plan Task 12
+### Task 12 — rename to `dotfiles` (2026-12-10)
 
-Plan Task 12 (rename repo to `dotfiles`, archive mydotfiles, move dev dir + Claude project folder — last action of a session; each outward step needs the user's explicit go).
+- Step 1: no change needed. README already used the `dotfiles` URL (rewritten in Task 10); `README.md:13` links the historical spec filename; `docs/verification.md` names a historical fixture; the `install.sh:2` header comment keeps "agent-dotfiles" (user decision: not worth a branch + PR). Anchor `~/.agent-dotfiles` and `~/.agent-dotfiles-backups` keep their names by design.
+- Step 2: GitHub repo renamed `sramazzina/agent-dotfiles` → `sramazzina/dotfiles` (old URL redirects).
+- Step 3: `origin` = `git@github.com:sramazzina/dotfiles.git` in the dev clone and in `~/.agent-dotfiles`; `git fetch` ok in both.
+- Step 5: `sramazzina/mydotfiles` archived.
+- Step 6 (last action of the session): dev clone moves to `/home/sramazzina/work/sramazzina/dotfiles`; Claude project folder `~/.claude/projects/-home-sramazzina-work-sramazzina-agent-dotfiles` → `-home-sramazzina-work-sramazzina-dotfiles`; Serena: `.serena/project.yml` has `project_name: "agent-dotfiles"` (untracked, rename to `dotfiles`) and `~/.serena/serena_config.yml` lists the old path under `projects` (update it). Start the next session from the new directory and verify these.
+
+Still open: other machines update `origin` (README "Other machines" section); live runs on the Mint PC and the DGX Spark (arm64).
 
 - **Security:** secrets now live in `~/.config/exports/secrets` (mode `600`); the old values were rotated on 2026-12-09. Never print that file, `~/.zshrc`, or env values; compare tokens by hash only.
 - Dev profile enabled for this repo on 2026-12-03 (`install.sh --enable-dev . --lang bash`; `CLAUDE.local.md` is git-excluded). Dev-profile reminders learned the hard way: create one issue per plan Task before execution; run `shellcheck` on changed Bash; include the Rule 15 Serena line in implementer prompts; at the end open the PR directly (no merge/PR menu), the user merges.
