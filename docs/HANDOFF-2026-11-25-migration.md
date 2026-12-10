@@ -64,7 +64,7 @@ Per project, one at a time, the user names it:
 - First real-machine run: sera01, 2026-12-09/10 (see Task 11 below). Mint PC and DGX Spark (arm64) still open.
 - Branch `feat/dotfiles-merge` deleted locally and on the remote (2026-12-09, on the user's explicit request).
 
-### Task 11 — align `sera01` (2026-12-09/10, in progress)
+### Task 11 — align `sera01` (2026-12-09/10, DONE: `--check` aligned, 29 ok)
 
 Done:
 - Installed clone pulled; first `--check`: 22 ok, 6 missing, 1 drift.
@@ -73,16 +73,17 @@ Done:
 - `~/.zshrc` is now the repo link. Its backup (old secrets in clear) was deleted on the user's request.
 - Found on the real run: `tool_nvm_status` always `missing` with real nvm 0.41 → #47, PR #48 merged (`4dccf62`, 216 tests).
 - PR #48 went out with the "Generated with Claude Code" footer (agent followed the harness reminder over the Commit hygiene rule; footer removed). Fix at the source: #49, PR #50 merged (`4f331f2`, 217 tests) enforces `attribution: {commit: "", pr: "", sessionUrl: false}`; applied on sera01, and the harness reminder now says no attribution. Memory note `no-attribution-footer` added.
-- Current `--check`: 28 ok, 0 missing, **1 drift: `tool_nvm` (apt `nodejs` 18.19 + `npm` 9.2 also installed)**.
+- `gh`: the old revoked PAT stored in `~/.config/gh/hosts.yml` made `gh auth status` exit 1 (installer logged `skipped: gh-auth`). User ran `env -u GITHUB_TOKEN -u GH_TOKEN gh auth logout -h github.com -u sramazzina` (gh refuses logout while `GITHUB_TOKEN` is set), then `gh config set git_protocol ssh -h github.com` (the logout reset it to https). `gh auth status` now exit 0 via `GITHUB_TOKEN`.
+- New login shell checked by the user: zsh, theme, `GITHUB_TOKEN` set, node = nvm default 22, `gh` ok.
+- apt `nodejs`/`npm` removed by the user (only those two were manual; 149 auto deps; nothing in systemd/cron used `/usr/bin/node`). `npm` left in `config-files` state (harmless; `sudo apt purge npm` to clear).
+- All installer backups in `~/.agent-dotfiles-backups/` deleted on the user's request.
+- Old-secret cleanup (all values were the rotated ones; same-length in-place masks `ghp_REDACTEDXXX…`, files stay valid): Claude transcripts of 2026-12-03 (main session + Task 7 subagent, 14 tokens), `~/.claude/agent-dashboard/dashboard.db` (50, `integrity_check` ok), `~/.local/share/opencode/opencode.db` (2, after stopping the herdr-started `opencode serve --service` + `opencode-pty daemon`, running since 2026-11-20 with the old env). Orphan `~/.config/zsh/exports/keys` (old OpenRouter key, loaded by nothing) deleted with its folder. Rescan of `~/.claude ~/.config ~/.cache ~/.local/share`: only `~/.config/exports/secrets` holds tokens. Not scanned: system dirs, other machines.
 
-Open (user decides):
-1. Remove apt `nodejs`/`npm` (`sudo apt remove nodejs npm`, after checking nothing on sera01 needs system node) or accept the drift.
-2. `gh` keeps the old revoked PAT in `~/.config/gh/hosts.yml`, so `gh auth status` exits 1 and the installer logs `skipped: gh-auth (not logged in)`. Fix: `gh auth logout -h github.com -u sramazzina` (env `GITHUB_TOKEN` keeps working) or `gh auth login` again.
-3. New login shell check (zsh, theme, `GITHUB_TOKEN` set).
-4. Delete the 6 older backups in `~/.agent-dotfiles-backups/` (Claude `settings.json`/`CLAUDE.md` copies, 2026-11-24 … 2026-12-03; no secrets) and the new `20261210-090036` one from the attribution run.
-5. Optional: remove the token-bearing lines from the 2026-12-03 transcripts (values already rotated).
+Still open as live checks for the user: Mint PC and DGX Spark (arm64) runs.
 
-Then plan Task 12 (rename repo to `dotfiles`, archive mydotfiles, move dev dir + Claude project folder — last action of a session; each outward step needs the user's explicit go).
+### Next: plan Task 12
+
+Plan Task 12 (rename repo to `dotfiles`, archive mydotfiles, move dev dir + Claude project folder — last action of a session; each outward step needs the user's explicit go).
 
 - **Security:** secrets now live in `~/.config/exports/secrets` (mode `600`); the old values were rotated on 2026-12-09. Never print that file, `~/.zshrc`, or env values; compare tokens by hash only.
 - Dev profile enabled for this repo on 2026-12-03 (`install.sh --enable-dev . --lang bash`; `CLAUDE.local.md` is git-excluded). Dev-profile reminders learned the hard way: create one issue per plan Task before execution; run `shellcheck` on changed Bash; include the Rule 15 Serena line in implementer prompts; at the end open the PR directly (no merge/PR menu), the user merges.
