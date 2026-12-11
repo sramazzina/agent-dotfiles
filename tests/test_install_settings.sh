@@ -101,7 +101,7 @@ test_settings_invalid_json() {
   run_install
   assert_eq "1" "$RC" "exit code"
   assert_eq "{not json" "$(cat "$HOME/.claude/settings.json")" "file untouched"
-  [ -z "$(find "$HOME/.agent-dotfiles-backups" -name settings.json 2>/dev/null)" ] || fail "unexpected settings backup"
+  [ -z "$(find "$HOME/.dotfiles-backups" -name settings.json 2>/dev/null)" ] || fail "unexpected settings backup"
 }
 
 test_settings_backup_on_change() {
@@ -110,7 +110,7 @@ test_settings_backup_on_change() {
   echo '{"model":"sonnet"}' > "$HOME/.claude/settings.json"
   run_install
   assert_contains "$OUT" "backed-up: $HOME/.claude/settings.json" "backup line"
-  assert_eq '{"model":"sonnet"}' "$(cat "$HOME"/.agent-dotfiles-backups/*/.claude/settings.json)" "backup content"
+  assert_eq '{"model":"sonnet"}' "$(cat "$HOME"/.dotfiles-backups/*/.claude/settings.json)" "backup content"
 }
 
 test_settings_idempotent() {
@@ -154,7 +154,7 @@ test_settings_symlink_written_through() {
   assert_symlink_to "$HOME/.claude/settings.json" "$HOME/real/settings.json"
   assert_file_mode "$HOME/real/settings.json" 600
   assert_eq "true" "$(jq '.model == "sonnet" and .permissions.defaultMode == "auto"' "$HOME/real/settings.json")" "target updated"
-  assert_eq '{"model":"sonnet"}' "$(cat "$(find "$HOME/.agent-dotfiles-backups" -name settings.json)")" "backup of resolved content"
+  assert_eq '{"model":"sonnet"}' "$(cat "$(find "$HOME/.dotfiles-backups" -name settings.json)")" "backup of resolved content"
 }
 
 test_settings_dangling_symlink() {
@@ -200,9 +200,9 @@ test_settings_guard_hook_registered_and_runs() {
   setup_home
   run_install
   S="$HOME/.claude/settings.json"
-  CMD="~/.agent-dotfiles/hooks/guard-irreversible.sh"
+  CMD="~/.dotfiles/hooks/guard-irreversible.sh"
   assert_eq "true" "$(jq --arg c "$CMD" 'any(.hooks.PreToolUse[]; .matcher == "Bash" and any(.hooks[]; .type == "command" and .command == $c))' "$S")" "guard entry"
-  [ -x "$HOME/.agent-dotfiles/hooks/guard-irreversible.sh" ] || fail "hook not executable via anchor"
+  [ -x "$HOME/.dotfiles/hooks/guard-irreversible.sh" ] || fail "hook not executable via anchor"
   out="$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"gh pr merge 1"}}' | HOME="$HOME" bash -c "$CMD")"
   assert_eq "ask" "$(printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecision')" "guard decision"
 }

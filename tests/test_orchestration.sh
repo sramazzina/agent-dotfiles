@@ -7,7 +7,7 @@ bare_machine() {
   export SHIM_INSTALLED="" INSTALL_ALL=1
 }
 calls() { cat "$TEST_HOME/calls.log"; }
-backup_count() { { ls -d "$HOME"/.agent-dotfiles-backups/*/ 2>/dev/null || true; } | wc -l; }
+backup_count() { { ls -d "$HOME"/.dotfiles-backups/*/ 2>/dev/null || true; } | wc -l; }
 
 # Full install (no --only) with a hermetic PATH: shims first, then a copy of /usr/bin without the
 # commands in HIDDEN_CMDS and $EXTRA_HIDDEN, so host tools cannot hide what is under test.

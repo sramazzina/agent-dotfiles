@@ -61,7 +61,7 @@
           "hooks": [
             {
               "type": "command",
-              "command": "~/.agent-dotfiles/hooks/guard-irreversible.sh"
+              "command": "~/.dotfiles/hooks/guard-irreversible.sh"
             }
           ]
         }

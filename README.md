@@ -18,18 +18,18 @@ Windows is out of scope (issue #35).
 
 ```bash
 sudo apt-get install -y git
-git clone https://github.com/sramazzina/dotfiles.git ~/.agent-dotfiles
-~/.agent-dotfiles/install.sh
+git clone https://github.com/sramazzina/dotfiles.git ~/.dotfiles
+~/.dotfiles/install.sh
 ```
 
-The clone goes to `~/.agent-dotfiles` on purpose. This path is the anchor: every project that enables the dev profile imports rules with `@~/.agent-dotfiles/...` in its `CLAUDE.local.md`, and the hook path in `~/.claude/settings.json` points there. The repo is named `dotfiles`, but the anchor and the backup directory `~/.agent-dotfiles-backups` keep their names. A clone in another location also works: the installer creates the anchor as a symlink to it.
+The clone goes to `~/.dotfiles` on purpose. This path is the anchor: every project that enables the dev profile imports rules with `@~/.dotfiles/...` in its `CLAUDE.local.md`, and the hook path in `~/.claude/settings.json` points there. A clone in another location also works: the installer creates the anchor as a symlink to it. If `~/.dotfiles` already exists and is not this clone (for example another dotfiles repo), the installer moves it to `~/.dotfiles-backups/<timestamp>/` and prints `backed-up:`. Move it away first if you want to keep it in place.
 
 During the run itself, `env` puts `~/.local/bin`, `~/.opencode/bin` and `~/.bun/bin` (and the bin directory of the nvm default Node) on `PATH`, so the tools it just installed are found by the later steps and by `agents`. For interactive use you still need a new login shell: the login shell is now zsh, and the repo `.zshrc` puts these directories on `PATH`. If the installer added you to the `docker` group, log out and in again.
 
 Other machines that cloned the old `agent-dotfiles` URL keep working through the GitHub redirect. Update `origin` anyway:
 
 ```bash
-git -C ~/.agent-dotfiles remote set-url origin https://github.com/sramazzina/dotfiles.git
+git -C ~/.dotfiles remote set-url origin https://github.com/sramazzina/dotfiles.git
 ```
 
 ## Supported platforms
@@ -82,6 +82,18 @@ Apt `nodejs` next to nvm is reported as `drift` and never removed by the install
 
 Re-running is safe and quiet: a run on an aligned machine prints only `unchanged:` lines and changes nothing (neovim is pinned, so it is `unchanged` while the installed version matches). A report-only drift (apt `nodejs` next to nvm) prints `unchanged: tool_nvm (drift: apt nodejs also installed)` and is not fixed.
 
+### Migrate an existing machine to `~/.dotfiles`
+
+Run these steps back to back:
+
+0. `git -C ~/.agent-dotfiles pull`
+1. `~/.agent-dotfiles/install.sh`: transitional state. It creates the `~/.dotfiles` link to the clone, both paths work, and the legacy anchor is reported as drift.
+2. `~/.dotfiles/install.sh --enable-dev <project> --lang <lang>...` in each dev project. It rewrites `@~/.agent-dotfiles/` imports in `CLAUDE.local.md` to `@~/.dotfiles/` while both paths work, so project rules never stop loading.
+3. `rm ~/.dotfiles`, then `mv ~/.agent-dotfiles ~/.dotfiles`. The `~/.dotfiles` created in step 1 is a link to the clone, and `mv` fails while it exists. Check with `[ -L ~/.dotfiles ]` first.
+4. `~/.dotfiles/install.sh`: relinks `~/.claude/CLAUDE.md`, `~/.claude/profiles/dev.md`, the skills and `~/.zshrc` to the new real path. The legacy drift line disappears and `--check` shows `aligned`.
+
+There are two short gaps. After step 0 the pulled files import `@~/.dotfiles/...`, which does not exist until step 1. After step 3 the links point to the old path until step 4. In both gaps the global rules and the guard hook do not load. Run the steps back to back. Start a new Claude session only after step 4, and open a new login shell because `~/.zshrc` was relinked. The installer never moves, deletes or relinks `~/.agent-dotfiles` itself.
+
 ## Packages
 
 `packages/apt.txt` lists one package per line (comments allowed):
@@ -124,7 +136,7 @@ To add a tool: create `tools/<name>.sh` that defines `tool_<name>_status` (print
 
 - `shell/zsh/.zshrc` and `shell/zsh/themes/robbyrussell.zsh-theme` are the sources.
 - oh-my-zsh is installed unattended if `~/.oh-my-zsh` is missing, with the plugins `zsh-autosuggestions` and `zsh-syntax-highlighting`. The theme is symlinked into `$ZSH_CUSTOM/themes/`.
-- `~/.zshrc` becomes a symlink to the repo file. The old file is backed up under `~/.agent-dotfiles-backups/<timestamp>/`. The installer then prints the names (never the values) of variables the old file exported and the new one does not set: `note: move to ~/.config/exports/: ...`. It parses the old file statically and never sources it.
+- `~/.zshrc` becomes a symlink to the repo file. The old file is backed up under `~/.dotfiles-backups/<timestamp>/`. The installer then prints the names (never the values) of variables the old file exported and the new one does not set: `note: move to ~/.config/exports/: ...`. It parses the old file statically and never sources it.
 - If the login shell is not zsh, the installer runs `sudo chsh -s "$(command -v zsh)" "$USER"` (`--check` reports `drift` for an existing user with another shell).
 - The repo `.zshrc` puts `~/.local/bin` and `~/.opencode/bin` on `PATH`, initialises nvm, keeps the guarded bun and sdkman lines, and loads `~/.config/exports/` through `load_exports`.
 
@@ -173,13 +185,13 @@ export CONTEXT7_API_KEY=...        # needed only for the first context7 registra
 
 What it does:
 
-- Creates the anchor `~/.agent-dotfiles` (symlink to the clone; if the clone is already there it is left as-is). All imports use this anchor.
+- Creates the anchor `~/.dotfiles` (symlink to the clone; if the clone is already there it is left as-is). All imports use this anchor.
 - Symlinks `~/.claude/CLAUDE.md`, `~/.claude/profiles/dev.md`, and each skill into `~/.claude/skills/`. `~/.claude/skills/synced` is never touched.
 - Merges `agents/claude/settings.fragment.json` into `~/.claude/settings.json` (a real, local file; a symlinked one is written through to its target). Enforced keys always win (`hooks` is replaced as a whole); seeded keys (`model: opus`, `effortLevel: medium`) are written only when absent. `permissions.deny|ask|allow` and `autoMode.soft_deny|allow|hard_deny|environment` are merged as a union with local entries. Any other local key is preserved.
 
   Enforced settings: `permissions.defaultMode: auto`, `env.CLAUDE_CODE_SUBAGENT_MODEL: sonnet`, the Serena and guard hooks, `statusLine` (ccstatusline), `idleCompaction: false`, `attribution` (empty commit and PR text, no session URL: the global Commit hygiene rule forbids attribution lines; object form works on older Claude Code), `enabledPlugins` (superpowers, playwright), `skillOverrides`, and the `autoMode` block (see the guard section). `language: italian` is also enforced; any local `voice` key is left untouched.
 - Registers the MCP servers in `mcp/servers.json` at user scope via `claude mcp add`. An existing server with a different definition is reported as drift and never overwritten.
-- Backs up anything it replaces (agent files and `~/.zshrc`) to `~/.agent-dotfiles-backups/<YYYYmmdd-HHMMSS>[-N]/` (path preserved relative to `$HOME`). The directory is created only when something is backed up.
+- Backs up anything it replaces (agent files and `~/.zshrc`) to `~/.dotfiles-backups/<YYYYmmdd-HHMMSS>[-N]/` (path preserved relative to `$HOME`). The directory is created only when something is backed up.
 
 ### Summary lines and exit codes
 
@@ -190,8 +202,8 @@ Every action prints one line; in `--dry-run` each line is prefixed `DRY-RUN ` an
 | `linked:` / `unchanged:` | symlink created / already correct; `unchanged:` also covers settings and ignore entries |
 | `created:` / `appended:` | `--enable-dev`: `CLAUDE.local.md` created / import (or git exclude entry) appended |
 | `backed-up:` | existing file moved (or, for settings.json, copied) to the backup dir |
-| `changed: settings.<key>` / `seeded: settings.<key>` | enforced key changed / seeded key added; `changed: <item>` also marks an applied `env` step |
-| `mcp-added:` / `mcp-ok:` / `drift:` | server registered / matches manifest / differs (left alone) |
+| `changed: settings.<key>` / `seeded: settings.<key>` | enforced key changed / seeded key added; `changed: <item>` also marks an applied `env` step; `--enable-dev` prints `changed: <file> (legacy imports)` after rewriting old imports |
+| `mcp-added:` / `mcp-ok:` / `drift:` | server registered / matches manifest / differs (left alone); `drift: legacy anchor ~/.agent-dotfiles (migrate to ~/.dotfiles)` reports the old anchor |
 | `missing:` | prerequisite not found |
 | `stale:` | link into this clone whose source is gone (reported, never deleted) |
 | `skipped: <what>` | step not attempted (e.g. `skipped: mcp context7 (env CONTEXT7_API_KEY unset)`); `--enable-dev` may print `skipped: ignore (not a git repo)` and `skipped: dev-profile-check (run install.sh first)` |
@@ -208,14 +220,14 @@ Exit codes: `0` ok; `1` a `failed:` line, a missing `jq`/`claude`, a skipped MCP
 The universal rules apply everywhere automatically. The development layer is opt-in per project:
 
 ```bash
-~/.agent-dotfiles/install.sh --enable-dev /path/to/project [--lang <lang>]...    # --dry-run supported
+~/.dotfiles/install.sh --enable-dev /path/to/project [--lang <lang>]...    # --dry-run supported
 ```
 
-This adds the line `@~/.claude/profiles/dev.md` to `<project>/CLAUDE.local.md` (created if absent, no-op if present) and, in a git repo, adds `CLAUDE.local.md` to the repo-local `.git/info/exclude` (not `.gitignore`, so no tracked file changes; skipped if already ignored). Each `--lang <lang>` (repeatable) then appends `@~/.agent-dotfiles/languages/<lang>.md` after the dev import, once per language. An unknown language name prints `unknown language: <name>` and `available: ...`, exits 2 and writes nothing. `--lang` without `--enable-dev` is a usage error. It never commits. The first Claude session in the project shows a one-time external-import approval dialog: accept it (declining disables the import permanently for that project).
+This adds the line `@~/.claude/profiles/dev.md` to `<project>/CLAUDE.local.md` (created if absent, no-op if present) and, in a git repo, adds `CLAUDE.local.md` to the repo-local `.git/info/exclude` (not `.gitignore`, so no tracked file changes; skipped if already ignored). Each `--lang <lang>` (repeatable) then appends `@~/.dotfiles/languages/<lang>.md` after the dev import, once per language. An unknown language name prints `unknown language: <name>` and `available: ...`, exits 2 and writes nothing. `--lang` without `--enable-dev` is a usage error. Any `@~/.agent-dotfiles/` import already in `CLAUDE.local.md` is first rewritten to `@~/.dotfiles/` (duplicates dropped, logged as `changed: ... (legacy imports)`). It never commits. The first Claude session in the project shows a one-time external-import approval dialog: accept it (declining disables the import permanently for that project).
 
 ### New project on an installed server
 
-Universal rules apply with no action. Run `~/.agent-dotfiles/install.sh --enable-dev . [--lang <lang>]...` once in the project. If Claude detects a software project without the dev profile loaded, it says so at session start and offers to run that command, with `--lang` for each language that has a file in `languages/` (never for non-development work).
+Universal rules apply with no action. Run `~/.dotfiles/install.sh --enable-dev . [--lang <lang>]...` once in the project. If Claude detects a software project without the dev profile loaded, it says so at session start and offers to run that command, with `--lang` for each language that has a file in `languages/` (never for non-development work).
 
 ## Model routing
 
@@ -271,7 +283,7 @@ Caveats:
 
 ## Language rules
 
-`languages/<lang>.md` hold the language rules (no frontmatter, neutral wording). A project imports them at session start: `--enable-dev <dir> --lang <lang>` appends `@~/.agent-dotfiles/languages/<lang>.md` to its `CLAUDE.local.md`, after the dev import.
+`languages/<lang>.md` hold the language rules (no frontmatter, neutral wording). A project imports them at session start: `--enable-dev <dir> --lang <lang>` appends `@~/.dotfiles/languages/<lang>.md` to its `CLAUDE.local.md`, after the dev import.
 
 Why an import and not path-scoped rules: a path-scoped rule loads only when Claude reads, writes or edits a matching file, and the dev profile routes code access through Serena. The guidance would be absent at the start of the session. This closes issue #2.
 
@@ -285,11 +297,11 @@ Upgrade from the old layout: `install.sh` no longer links `rules/`, and never de
 
 ## Editing rules
 
-Edit the files in this repo and commit. Symlinks mean changes are live without re-running `install.sh`. Re-run it only after adding new skill files (new links) or changing `settings.fragment.json` or `mcp/servers.json`. For these agent-only edits run `./install.sh --only agents`: a default run also runs `env`. New language files need no re-run: projects import them by path.
+Edit the files in this repo and commit. Symlinks mean changes are live without re-running `install.sh`. Re-run it after a pull that changes paths (like the `~/.dotfiles` rename), after adding new skill files (new links) or changing `settings.fragment.json` or `mcp/servers.json`. For these agent-only edits run `./install.sh --only agents`: a default run also runs `env`. New language files need no re-run: projects import them by path.
 
 ## Never versioned
 
-`~/.claude.json` (MCP registrations live there; secrets included), `~/.claude/settings.json` (local file with local keys such as `autoMode`), `CLAUDE.local.md` files, API keys, and `~/.agent-dotfiles-backups/`.
+`~/.claude.json` (MCP registrations live there; secrets included), `~/.claude/settings.json` (local file with local keys such as `autoMode`), `CLAUDE.local.md` files, API keys, and `~/.dotfiles-backups/`.
 
 ## Migration of existing projects
 

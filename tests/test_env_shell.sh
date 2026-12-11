@@ -12,7 +12,7 @@ git_creating_shim() {
   printf '#!/bin/sh\necho "git $*" >> "%s/calls.log"\nfor last; do :; done\nmkdir -p "$last"\n' "$TEST_HOME" > "$TEST_HOME/bin/git"
   chmod +x "$TEST_HOME/bin/git"
 }
-backup_count() { ls -d "$HOME"/.agent-dotfiles-backups/*/ 2>/dev/null | wc -l; }
+backup_count() { ls -d "$HOME"/.dotfiles-backups/*/ 2>/dev/null | wc -l; }
 write_old_zshrc() {
   rm -f "$HOME/.zshrc"   # shell_ready linked it to the repo file: never write through the link
   cat > "$HOME/.zshrc" <<'RC'
@@ -42,7 +42,7 @@ test_zshrc_secret_names_only() {
   done
   assert_eq 0 "$RC" "real rc"
   assert_symlink_to "$HOME/.zshrc" "$REPO_ROOT/shell/zsh/.zshrc"
-  grep -q 'ghp_x1' "$HOME"/.agent-dotfiles-backups/*/.zshrc || fail "backup lost the old file"
+  grep -q 'ghp_x1' "$HOME"/.dotfiles-backups/*/.zshrc || fail "backup lost the old file"
 }
 
 test_zshrc_link_idempotent() {
@@ -67,7 +67,7 @@ test_zshrc_old_symlink_backed_up_as_link() {
   assert_contains "$OUT" "note: move to ~/.config/exports/: SECRET_VIA_LINK" "target parsed"
   assert_not_contains "$OUT" "zzz-value" "no value"
   assert_symlink_to "$HOME/.zshrc" "$REPO_ROOT/shell/zsh/.zshrc"
-  assert_symlink_to "$(ls -d "$HOME"/.agent-dotfiles-backups/*/)/.zshrc" "$TEST_HOME/old-rc"
+  assert_symlink_to "$(ls -d "$HOME"/.dotfiles-backups/*/)/.zshrc" "$TEST_HOME/old-rc"
 }
 
 test_plugins_cloned_once() {
@@ -163,7 +163,7 @@ test_oh_my_zsh_keeps_original_zshrc_for_backup_and_report() {
   SHIM_CURL_MATCH=ohmyzsh SHIM_CURL_BODY="$OMZ_BODY" run_shell
   assert_contains "$OUT" "note: move to ~/.config/exports/: GITHUB_TOKEN OPENROUTER_API_KEY" "names of the original"
   assert_symlink_to "$HOME/.zshrc" "$REPO_ROOT/shell/zsh/.zshrc"
-  grep -q 'ghp_x1' "$HOME"/.agent-dotfiles-backups/*/.zshrc || fail "original not backed up"
+  grep -q 'ghp_x1' "$HOME"/.dotfiles-backups/*/.zshrc || fail "original not backed up"
 }
 
 test_shell_check_mode_changes_nothing() {

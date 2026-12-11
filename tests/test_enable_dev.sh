@@ -109,7 +109,7 @@ test_enable_dev_crlf_import_detected() {
   assert_eq "1" "$(tr -d '\r' < "$TEST_HOME/proj/CLAUDE.local.md" | grep -cxF "$IMPORT")" "import lines"
 }
 
-LANG_JAVA='@~/.agent-dotfiles/languages/java.md'
+LANG_JAVA='@~/.dotfiles/languages/java.md'
 
 test_enable_dev_lang_creates_both_lines() {
   setup_home
@@ -201,4 +201,45 @@ test_enable_dev_lang_dry_run() {
   run_install --dry-run --enable-dev "$TEST_HOME/proj" --lang java
   [ ! -e "$TEST_HOME/proj/CLAUDE.local.md" ] || fail "file written in dry run"
   assert_contains "$OUT" "DRY-RUN created:" "dry-run created"
+}
+
+test_enable_dev_rewrites_legacy_imports() {
+  setup_home
+  local P="$TEST_HOME/proj"
+  mkrepo "$P"
+  printf '%s\n' '@~/.claude/profiles/dev.md' '@~/.agent-dotfiles/languages/java.md' 'note' > "$P/CLAUDE.local.md"
+  run_install --enable-dev "$P" --lang java
+  assert_eq $'@~/.claude/profiles/dev.md\n@~/.dotfiles/languages/java.md\nnote' "$(cat "$P/CLAUDE.local.md")" "rewritten in place"
+  assert_contains "$OUT" "changed: $P/CLAUDE.local.md (legacy imports)" "logged"
+}
+
+test_enable_dev_legacy_and_new_no_duplicate() {
+  setup_home
+  local P="$TEST_HOME/proj"
+  mkrepo "$P"
+  printf '%s\n' '@~/.agent-dotfiles/languages/java.md' 'keep' '@~/.dotfiles/languages/java.md' > "$P/CLAUDE.local.md"
+  run_install --enable-dev "$P"
+  assert_eq 1 "$(grep -cxF '@~/.dotfiles/languages/java.md' "$P/CLAUDE.local.md")" "one copy"
+  grep -qxF 'keep' "$P/CLAUDE.local.md" || fail "unrelated line lost"
+}
+
+test_enable_dev_dry_run_keeps_legacy_file() {
+  setup_home
+  local P="$TEST_HOME/proj" before
+  mkrepo "$P"
+  printf '%s\n' '@~/.agent-dotfiles/languages/java.md' > "$P/CLAUDE.local.md"
+  before="$(cat "$P/CLAUDE.local.md")"
+  run_install --enable-dev "$P" --dry-run
+  assert_eq "$before" "$(cat "$P/CLAUDE.local.md")" "unchanged on disk"
+  assert_contains "$OUT" "DRY-RUN changed: $P/CLAUDE.local.md (legacy imports)" "logged"
+}
+
+test_enable_dev_rerun_after_rewrite_is_quiet() {
+  setup_home
+  local P="$TEST_HOME/proj"
+  mkrepo "$P"
+  printf '%s\n' '@~/.agent-dotfiles/languages/java.md' > "$P/CLAUDE.local.md"
+  run_install --enable-dev "$P" --lang java
+  run_install --enable-dev "$P" --lang java
+  case "$OUT" in *"(legacy imports)"*) fail "second run rewrote again" ;; esac
 }

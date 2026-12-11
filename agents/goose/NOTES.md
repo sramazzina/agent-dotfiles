@@ -9,7 +9,7 @@ Facts from the design spec section 3, checked 2026-11-23. Re-verify before build
 
 ## Requirements for an adapter
 
-- Write `~/.config/goose/.goosehints` importing the neutral `AGENTS.md` via `@~/.agent-dotfiles/AGENTS.md` (check that `@~` expansion works).
+- Write `~/.config/goose/.goosehints` importing the neutral `AGENTS.md` via `@~/.dotfiles/AGENTS.md` (check that `@~` expansion works).
 - Translate `mcp/servers.json` into `extensions` in `config.yaml`.
 - serena needs a non-Claude context: use the neutral args (without `--context claude-code`) or a goose-specific `agents.goose` override in the manifest.
 

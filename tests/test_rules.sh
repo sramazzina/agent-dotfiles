@@ -32,7 +32,7 @@ test_claude_entries_import_existing_files() {
   while IFS= read -r p; do
     [ -f "$p" ] || fail "import target missing: $p"
     n=$((n+1))
-  done < <(sed -n 's|^@~/.agent-dotfiles/\(.*\)$|\1|p' agents/claude/*.md)
+  done < <(sed -n 's|^@~/.dotfiles/\(.*\)$|\1|p' agents/claude/*.md)
   [ "$n" -ge 2 ] || fail "expected at least 2 imports, found $n"
 }
 
@@ -64,7 +64,7 @@ test_commit_hygiene_universal() {
 test_dev_profile_check_present() {
   cd "$REPO_ROOT"
   grep -qi '^#.*Dev profile check' agents/claude/CLAUDE.md || fail "heading"
-  grep -qF '~/.agent-dotfiles/install.sh --enable-dev' agents/claude/CLAUDE.md || fail "install cmd"
+  grep -qF '~/.dotfiles/install.sh --enable-dev' agents/claude/CLAUDE.md || fail "install cmd"
   if grep -q -- '--enable-dev' AGENTS.md profiles/dev.md; then fail "--enable-dev leaked"; fi
 }
 

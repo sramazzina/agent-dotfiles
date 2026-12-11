@@ -78,7 +78,7 @@ esac'
   assert_eq "# guarded bun lines live here" "$(cat "$target")" "zshrc target unchanged"
   assert_eq "# bashrc" "$(cat "$HOME/.bashrc")" "bashrc unchanged"
   # the zshrc item then replaces the user's link; the old link (and its target) survive in the backup
-  assert_symlink_to "$(ls -d "$HOME"/.agent-dotfiles-backups/*/)/.zshrc" "$target"
+  assert_symlink_to "$(ls -d "$HOME"/.dotfiles-backups/*/)/.zshrc" "$target"
   [ -e "$HOME/.bun/bin/bun" ] || fail "bun must land in the real HOME"
   assert_contains "$OUT" "changed: tool_bun" "bun changed"
 }

@@ -1,4 +1,4 @@
-@~/.agent-dotfiles/profiles/dev.md
+@~/.dotfiles/profiles/dev.md
 
 Rule numbers are global across all layer files and never change; Rule 6 is retired.
 

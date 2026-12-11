@@ -73,4 +73,4 @@ test_check_one_drifted_setting_counts_once() {
   assert_contains "$OUT" ", 1 drift," "counted once"
   assert_eq "$before" "$(backup_dirs)" "no backup made"
 }
-backup_dirs() { { ls -d "$HOME"/.agent-dotfiles-backups/*/ 2>/dev/null || true; } | wc -l; }
+backup_dirs() { { ls -d "$HOME"/.dotfiles-backups/*/ 2>/dev/null || true; } | wc -l; }
