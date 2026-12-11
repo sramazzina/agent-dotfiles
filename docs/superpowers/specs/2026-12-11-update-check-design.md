@@ -181,4 +181,14 @@ Update now? [Y/n]
 - Lock mechanism, hook file name, environment variable names.
 - Native updater vs `_apply` per tool, where both exist.
 - Test layout, following `tests/test_env_tools.sh` and the existing shim helpers.
-- README: new modes, the shell hook, opt-out, and the oh-my-zsh updater change.
+- README: short pointer to the user manual (below); keep the README an overview.
+
+## User manual (user request, added at approval)
+
+The project gains a user manual, `docs/user-manual.md` (Markdown, user's choice), referenced from the
+README. It holds the detailed user documentation: every `install.sh` mode and flag (including the new
+`--check-updates` and `--upgrade`), the shell update check (what it does, when, the prompt, timeout,
+opt-out, cache location), the `--check` statuses, and a detailed list of every software component the
+installer manages: name, what it is for, where it is installed, how it is installed, how its version
+is checked, and how it is upgraded (or why it is notice-only / always-upgrade). Detail that today
+lives only in the README moves to the manual; the README keeps an overview and the link.
