@@ -128,3 +128,9 @@ Optional: move root `HANDOFF-2026-11-23-bootstrap.md` into `docs/`.
 - The local `main` held the unpushed handoff commit `4738aca`; its content went in with the #64 squash (verified), local `main` reset to `origin/main`.
 
 **Next (user: urgent):** #62 — glow (GitHub release, snap = drift), tree-sitter-cli (npm global on nvm Node), neovim starter config from kickstart.nvim `init.lua` (latest, no pin; only when `~/.config/nvim` does not exist; add missing kickstart prerequisites to `packages/apt.txt`). Then #63 follow-ups (non-blocking). Stale remote branch `origin/feat/bash-language-layer` noticed, not touched.
+
+## Session 2026-12-11 (late: #62 planned, execution not started)
+
+- Branch `feat/inventory-additions` (local only, not pushed) holds the approved short design `docs/superpowers/specs/2026-12-11-inventory-additions-design.md` (`24649f3`) and the plan `docs/superpowers/plans/2026-12-11-inventory-additions.md` (`48b5ab7`). Task issues: #65 glow, #66 tree-sitter-cli, #67 nvim starter config + apt prerequisites (all part of #62).
+- Finding: kickstart.nvim `master` now uses the built-in `vim.pack` (Neovim >= 0.12, our pin 0.12.7 is fine), not lazy.nvim; nvim-treesitter `main` needs tree-sitter CLI + a C compiler. Missing apt prerequisites: make, gcc, xclip.
+- **Next:** the user approved the plan direction and asked to start execution right after clearing context: `git switch feat/inventory-additions`, then `superpowers:subagent-driven-development` on the plan (Sonnet implementers and per-task reviewers, final review on Opus, suite in the foreground, never `pgrep -f` polling loops), then open the PR (Closes #65 #66 #67 #62). The user wants this fast.
