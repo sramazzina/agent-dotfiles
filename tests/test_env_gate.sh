@@ -34,7 +34,8 @@ test_gate_platform_line_not_counted() {
 
 test_gate_refuses_fedora() {
   env_ready fedora ""  40
-  INSTALL_ALL=1 run_install
+  # the platform gate stops the run before any installer: safe on the host PATH
+  INSTALL_ALL=1 ALLOW_FULL_INSTALL=1 run_install
   assert_eq 2 "$RC" "exit code"
   assert_contains "$OUT" "unsupported platform" "refusal"
   [ ! -e "$HOME/.claude/CLAUDE.md" ] || fail "agents component ran"

@@ -13,7 +13,7 @@ nvc_ready() {
   echo "-- kickstart fixture" > "$FX/kickstart.lua"
   export SHIM_CURL_MAP="$FX/map"
   printf '%s\t%s\n' "$KICKSTART_RE" "$FX/kickstart.lua" > "$SHIM_CURL_MAP"
-  unset XDG_CONFIG_HOME
+  rm -rf "$HOME/.config/nvim"   # make_tools_ok created it; these tests start from a fresh home
 }
 run_nvc() { SHIM_INSTALLED="${SHIM_INSTALLED:-$(all_pkgs) gh}" run_install_clean_path "$@"; }
 
