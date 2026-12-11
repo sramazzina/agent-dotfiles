@@ -79,6 +79,34 @@ updates_id_active() {
   fi
 }
 
+# --- dotfiles: the checkout this install.sh runs from. Acts only on a clean "main"; never merges. ---
+
+dotfiles_status() {
+  [ "$(git -C "$REPO_ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null)" = main ] || { echo "skipped not on main"; return 0; }
+  [ -z "$(git -C "$REPO_ROOT" status --porcelain --untracked-files=no 2>/dev/null)" ] || { echo "skipped local changes"; return 0; }
+  echo ok
+}
+
+dotfiles_outdated() {
+  local behind ahead
+  behind="$(git_behind "$REPO_ROOT")" || return 1
+  [ "$behind" -gt 0 ] || return 0
+  ahead="$(git_ahead "$REPO_ROOT")" || return 1
+  if [ "$ahead" -gt 0 ]; then echo "skip diverged from origin/main"; else echo "$behind commits"; fi
+}
+
+dotfiles_upgrade() { git -C "$REPO_ROOT" pull --ff-only -q; }
+
+# Prints why <id> is left out when it is dotfiles with a status other than ok (the user must see it).
+# Returns 1 when there is nothing to report.
+updates_dotfiles_skip_reason() {
+  local st
+  [ "$1" = dotfiles ] || return 1
+  st="$(dotfiles_status)" || return 1
+  [ "${st%% *}" != ok ] || return 1
+  printf '%s' "${st#skipped }"
+}
+
 # Prints the notice of <id>, if it defines one and has something to say. Never fails.
 updates_notice_of() {
   local out=""
@@ -98,6 +126,7 @@ updates_collect() {
   local id out rc note
   updates_build_ids
   for id in "${UPDATE_IDS[@]}" apt_upgradable; do
+    if note="$(updates_dotfiles_skip_reason "$id")"; then printf 'skip %s %s\n' "$id" "$note"; continue; fi
     updates_id_active "$id" || continue
     if declare -F "${id}_outdated" >/dev/null; then
       rc=0
@@ -165,8 +194,15 @@ updates_upgrade_main() {
   local id out rc note
   env_load_tools
   updates_build_ids
+  if [ -n "${DOTFILES_UPGRADE_REEXEC:-}" ]; then
+    env_main || return "$?"
+    agents_main
+  fi
   for id in "${UPDATE_IDS[@]}"; do
     declare -F "${id}_outdated" >/dev/null || continue
+    # after the re-exec the checkout is already current: run the normal install, then the rest
+    if [ "$id" = dotfiles ] && [ -n "${DOTFILES_UPGRADE_REEXEC:-}" ]; then continue; fi
+    if note="$(updates_dotfiles_skip_reason "$id")"; then log "skipped: $id ($note)"; continue; fi
     updates_id_active "$id" || continue
     rc=0
     out="$("${id}_outdated")" || rc=$?
@@ -176,6 +212,7 @@ updates_upgrade_main() {
       "") continue ;;
       skip|"skip "*) log "skipped: $id ($(updates_skip_reason "$out"))"; continue ;;
     esac
+    if [ "$id" = dotfiles ]; then updates_dotfiles_pull_reexec "$out"; continue; fi
     updates_run_upgrade "$id" "$out"
   done
   for id in "${UPDATE_IDS[@]}"; do
@@ -203,4 +240,17 @@ updates_run_upgrade() {
     # shellcheck disable=SC2034 # FAILED is read by install.sh (exit code)
     FAILED=1
   fi
+}
+
+# Pulls the dotfiles checkout and restarts "install.sh --upgrade" from the new code (once: the marker
+# variable stops a second restart). A failed pull is logged and the run goes on with the old code.
+updates_dotfiles_pull_reexec() {
+  if ! dotfiles_upgrade; then
+    log "failed: dotfiles"
+    # shellcheck disable=SC2034 # FAILED is read by install.sh (exit code)
+    FAILED=1
+    return 0
+  fi
+  log "pulled: dotfiles ($1), restarting from the new code"
+  exec env DOTFILES_UPGRADE_REEXEC=1 "$REPO_ROOT/install.sh" --upgrade
 }

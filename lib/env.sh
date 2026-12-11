@@ -350,6 +350,57 @@ zsh_plugins_apply() {
   done
 }
 
+# --- git clones: update check helpers ---
+
+# git_behind <dir>: fetches, then prints how many commits the upstream has that HEAD lacks.
+# Returns 1 when the fetch or the count fails (no network, no upstream, not a git checkout).
+git_behind() {
+  local n
+  git -C "$1" fetch -q || return 1
+  n="$(git -C "$1" rev-list --count 'HEAD..@{u}')" || return 1
+  printf '%s\n' "${n:-0}"
+}
+
+# git_ahead <dir>: prints how many local commits the upstream lacks. Does not fetch: call git_behind first.
+git_ahead() {
+  local n
+  n="$(git -C "$1" rev-list --count '@{u}..HEAD')" || return 1
+  printf '%s\n' "${n:-0}"
+}
+
+# Prints "<N> commits" when the clone in <dir> is behind its upstream, nothing when it is current.
+git_clone_outdated() {
+  local n
+  n="$(git_behind "$1")" || return 1
+  if [ "$n" -gt 0 ]; then printf '%s commits\n' "$n"; fi
+  return 0
+}
+
+oh_my_zsh_outdated() { git_clone_outdated "$HOME/.oh-my-zsh"; }
+
+oh_my_zsh_upgrade() { git -C "$HOME/.oh-my-zsh" pull --ff-only -q; }
+
+# Prints "<plugin> <N> commits" for every plugin clone that is behind, joined by ", ".
+zsh_plugins_outdated() {
+  local name dir out="" d
+  dir="$(zsh_custom_dir)/plugins"
+  for name in "${ZSH_PLUGINS[@]}"; do
+    d="$(git_clone_outdated "$dir/$name")" || return 1
+    if [ -n "$d" ]; then out="${out:+$out, }$name $d"; fi
+  done
+  if [ -n "$out" ]; then printf '%s\n' "$out"; fi
+  return 0
+}
+
+zsh_plugins_upgrade() {
+  local name dir n
+  dir="$(zsh_custom_dir)/plugins"
+  for name in "${ZSH_PLUGINS[@]}"; do
+    n="$(git_behind "$dir/$name")" || return 1
+    if [ "$n" -gt 0 ]; then git -C "$dir/$name" pull --ff-only -q || return 1; fi
+  done
+}
+
 zsh_theme_link() { printf '%s' "$(zsh_custom_dir)/themes/robbyrussell.zsh-theme"; }
 
 zsh_theme_status() {

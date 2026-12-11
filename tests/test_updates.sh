@@ -3,58 +3,6 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib_env.sh"
 # Update check (--check-updates, --upgrade, --check outdated lines). GitHub releases are fixtures served
 # by the curl shim through SHIM_CURL_MAP; installed tools are shims that print a version.
 
-upd_ready() {
-  setup_home; setup_env_shims; write_os_release ubuntu debian noble
-  unset XDG_CACHE_HOME SHIM_FAIL SHIM_APT_UPGRADABLE
-  : > "$APT_SOURCES_DIR/github-cli.list"
-  make_tools_ok
-  rm -f "$TEST_HOME/bin/lazygit" "$TEST_HOME/bin/lazydocker" "$TEST_HOME/bin/procs"
-  export TMPDIR="$TEST_HOME/tmp"; mkdir -p "$TMPDIR"
-  FX="$TEST_HOME/fx"; mkdir -p "$FX"
-  export SHIM_CURL_MAP="$FX/map"; : > "$SHIM_CURL_MAP"
-  CACHE="$HOME/.cache/dotfiles"
-}
-
-# run_upd <install.sh args>: no --only (the update modes refuse it); PATH is the shims plus a copy of
-# /usr/bin without the tools under test.
-run_upd() {
-  local sb="$TEST_HOME/cleanbin" n
-  mkdir -p "$sb"
-  ln -s /usr/bin/* "$sb"/ 2>/dev/null || true
-  if [ ! -L /bin ]; then ln -s /bin/* "$sb"/ 2>/dev/null || true; fi
-  for n in $HIDDEN_CMDS; do rm -f "$sb/$n"; done
-  set +e
-  # shellcheck disable=SC2034 # OUT and RC are read by the tests that call this helper
-  OUT="$(env PATH="$TEST_HOME/bin:$sb" CONTEXT7_API_KEY=dummy "$REPO_ROOT/install.sh" "$@" 2>&1)"
-  # shellcheck disable=SC2034 # read by the calling tests
-  RC=$?
-  set -e
-}
-calls() { cat "$TEST_HOME/calls.log"; }
-
-# shim_bin <name> <stdout text>: an installed tool that prints <text> for any arguments.
-shim_bin() {
-  printf '#!/bin/sh\necho "%s"\n' "$2" > "$TEST_HOME/bin/$1"; chmod +x "$TEST_HOME/bin/$1"
-}
-
-# upd_release <tool> <repo> <tag> <asset name>: release JSON with one asset (the binary prints "<tool>-new").
-upd_release() {
-  local tool="$1" repo="$2" tag="$3" name="$4" dir="$FX/$1-d"
-  mkdir -p "$dir"
-  printf '#!/bin/sh\necho %s-new\n' "$tool" > "$dir/$tool"; chmod +x "$dir/$tool"
-  case "$name" in
-    *.zip) (cd "$dir" && zip -q "$FX/$name" "$tool") ;;
-    *) tar -czf "$FX/$name" -C "$dir" "$tool" ;;
-  esac
-  printf '{"tag_name":"%s","assets":[{"name":"%s","browser_download_url":"https://github.com/%s/releases/download/%s/%s"}]}\n' \
-    "$tag" "$name" "$repo" "$tag" "$name" > "$FX/$tool.json"
-  printf '%s\t%s\n' "download/$tag/${name//./\\.}\$" "$FX/$name" >> "$SHIM_CURL_MAP"
-  printf '%s\t%s\n' "api\\.github\\.com/repos/$repo/releases/latest\$" "$FX/$tool.json" >> "$SHIM_CURL_MAP"
-}
-upd_lazygit() { upd_release lazygit jesseduffield/lazygit "$1" "lazygit_${1#v}_linux_x86_64.tar.gz"; }
-upd_lazydocker() { upd_release lazydocker jesseduffield/lazydocker "$1" "lazydocker_${1#v}_Linux_x86_64.tar.gz"; }
-upd_procs() { upd_release procs dalance/procs "$1" "procs-$1-x86_64-linux.zip"; }
-
 test_version_newer() {
   source "$REPO_ROOT/lib/updates.sh"
   version_newer 0.44.1 0.45.0 || fail "0.44.1 -> 0.45.0 is newer"
@@ -115,13 +63,18 @@ test_check_updates_apt_notice() {
 
 test_check_updates_neovim_pin_notice() {
   upd_ready
-  printf '#!/bin/sh\necho "NVIM v0.12.7"\n' > "$TEST_HOME/bin/nvim"
-  printf '{"tag_name":"v0.12.8","assets":[]}\n' > "$FX/nvim.json"
+  source "$REPO_ROOT/tools/neovim.sh"
+  printf '#!/bin/sh\necho "NVIM v%s"\n' "$NVIM_VERSION" > "$TEST_HOME/bin/nvim"
+  printf '{"tag_name":"v99.0.0","assets":[]}\n' > "$FX/nvim.json"
   printf '%s\t%s\n' 'api\.github\.com/repos/neovim/neovim/releases/latest$' "$FX/nvim.json" >> "$SHIM_CURL_MAP"
+  # an installer that leaves a marker: it must never run from the update check
+  printf '#!/bin/sh\ntouch "%s/nvim-installer-ran"\n' "$TEST_HOME" > "$NVIM_SCRIPT"
   run_upd --check-updates
   assert_eq 0 "$RC" "rc"
-  assert_contains "$(cat "$CACHE/updates")" "note neovim 0.12.8 available, pinned 0.12.7" "neovim note"
-  assert_not_contains "$(calls)" "nvim-script" "install-nvim.sh never runs"
+  assert_contains "$(cat "$CACHE/updates")" "note neovim 99.0.0 available, pinned $NVIM_VERSION" "neovim note"
+  run_upd --upgrade
+  assert_contains "$OUT" "note: neovim 99.0.0 available, pinned $NVIM_VERSION" "neovim note on upgrade"
+  [ ! -e "$TEST_HOME/nvim-installer-ran" ] || fail "install-nvim.sh ran"
 }
 
 test_upgrade_applies_only_outdated() {

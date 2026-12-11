@@ -283,3 +283,57 @@ chmod +x "$HOME/.local/bin/uv"; : > "$HOME/.local/bin/uvx"; chmod +x "$HOME/.loc
   } > "$map"
   export SHIM_CURL_MAP="$map"
 }
+
+# --- update-check helpers (used by tests/test_updates*.sh) ---
+
+upd_ready() {
+  setup_home; setup_env_shims; write_os_release ubuntu debian noble
+  unset XDG_CACHE_HOME SHIM_FAIL SHIM_APT_UPGRADABLE
+  : > "$APT_SOURCES_DIR/github-cli.list"
+  make_tools_ok
+  rm -f "$TEST_HOME/bin/lazygit" "$TEST_HOME/bin/lazydocker" "$TEST_HOME/bin/procs"
+  export TMPDIR="$TEST_HOME/tmp"; mkdir -p "$TMPDIR"
+  FX="$TEST_HOME/fx"; mkdir -p "$FX"
+  export SHIM_CURL_MAP="$FX/map"; : > "$SHIM_CURL_MAP"
+  CACHE="$HOME/.cache/dotfiles"
+}
+
+# run_upd <install.sh args>: no --only (the update modes refuse it); PATH is the shims plus a copy of
+# /usr/bin without the tools under test.
+run_upd() {
+  local sb="$TEST_HOME/cleanbin" n
+  mkdir -p "$sb"
+  ln -s /usr/bin/* "$sb"/ 2>/dev/null || true
+  if [ ! -L /bin ]; then ln -s /bin/* "$sb"/ 2>/dev/null || true; fi
+  for n in $HIDDEN_CMDS; do rm -f "$sb/$n"; done
+  set +e
+  # shellcheck disable=SC2034 # OUT and RC are read by the tests that call this helper
+  OUT="$(env PATH="$TEST_HOME/bin:$sb" CONTEXT7_API_KEY=dummy "${UPD_INSTALL:-$REPO_ROOT/install.sh}" "$@" 2>&1)"
+  # shellcheck disable=SC2034 # read by the calling tests
+  RC=$?
+  set -e
+}
+calls() { cat "$TEST_HOME/calls.log"; }
+
+# shim_bin <name> <stdout text>: an installed tool that prints <text> for any arguments.
+shim_bin() {
+  printf '#!/bin/sh\necho "%s"\n' "$2" > "$TEST_HOME/bin/$1"; chmod +x "$TEST_HOME/bin/$1"
+}
+
+# upd_release <tool> <repo> <tag> <asset name>: release JSON with one asset (the binary prints "<tool>-new").
+upd_release() {
+  local tool="$1" repo="$2" tag="$3" name="$4" dir="$FX/$1-d"
+  mkdir -p "$dir"
+  printf '#!/bin/sh\necho %s-new\n' "$tool" > "$dir/$tool"; chmod +x "$dir/$tool"
+  case "$name" in
+    *.zip) (cd "$dir" && zip -q "$FX/$name" "$tool") ;;
+    *) tar -czf "$FX/$name" -C "$dir" "$tool" ;;
+  esac
+  printf '{"tag_name":"%s","assets":[{"name":"%s","browser_download_url":"https://github.com/%s/releases/download/%s/%s"}]}\n' \
+    "$tag" "$name" "$repo" "$tag" "$name" > "$FX/$tool.json"
+  printf '%s\t%s\n' "download/$tag/${name//./\\.}\$" "$FX/$name" >> "$SHIM_CURL_MAP"
+  printf '%s\t%s\n' "api\\.github\\.com/repos/$repo/releases/latest\$" "$FX/$tool.json" >> "$SHIM_CURL_MAP"
+}
+upd_lazygit() { upd_release lazygit jesseduffield/lazygit "$1" "lazygit_${1#v}_linux_x86_64.tar.gz"; }
+upd_lazydocker() { upd_release lazydocker jesseduffield/lazydocker "$1" "lazydocker_${1#v}_Linux_x86_64.tar.gz"; }
+upd_procs() { upd_release procs dalance/procs "$1" "procs-$1-x86_64-linux.zip"; }
