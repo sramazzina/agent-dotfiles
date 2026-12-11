@@ -1,6 +1,6 @@
-# HANDOFF — 2026-11-25 — project migration (#14) and dotfiles merge progress (last update 2026-12-10; supersedes HANDOFF-2026-11-25-resume.md)
+# HANDOFF — 2026-11-25 — project migration (#14) and dotfiles merge progress (last update 2026-12-11; supersedes HANDOFF-2026-11-25-resume.md)
 
-Conversation language with the user: Italian. Artifacts: English. Dev clone: `/home/sramazzina/work/sramazzina/agent-dotfiles` (the older handoff named a wrong path under `work/serasoft/`). Installed clone: `~/.agent-dotfiles` (on `main`; may lag the dev clone by docs-only commits — `git -C ~/.agent-dotfiles pull` when convenient). All projects live under `/home/sramazzina/work/serasoft/`.
+Conversation language with the user: Italian. Artifacts: English. Dev clone: `/home/sramazzina/work/sramazzina/agent-dotfiles` (the older handoff named a wrong path under `work/serasoft/`). Installed clone: `~/.dotfiles` since PR #53 (sera01 still at `~/.agent-dotfiles` until migrated, see below; may lag the dev clone by docs-only commits — pull when convenient). All projects live under `/home/sramazzina/work/serasoft/`.
 
 ## Migration procedure (#14), as refined today
 
@@ -97,3 +97,12 @@ Still open: other machines update `origin` (README "Other machines" section); li
 - Pending outside this project: cardine live check of the `autoMode.allow` rule on the next PR, and of the new Rule 19 on the next merge (user reports).
 
 Optional: move root `HANDOFF-2026-11-23-bootstrap.md` into `docs/`.
+
+## Session 2026-12-11 (anchor rename, PR #53 merged)
+
+- Anchor renamed `~/.agent-dotfiles` → `~/.dotfiles` (spec `docs/superpowers/specs/2026-12-11-anchor-rename-design.md`, plan `docs/superpowers/plans/2026-12-11-anchor-rename.md`, issues #51 #52, squash `c428abd`). Backups go to `~/.dotfiles-backups`. A leftover `~/.agent-dotfiles` is reported as `drift: legacy anchor …`, never touched. `--enable-dev` rewrites legacy `@~/.agent-dotfiles/` imports. README "Migrate an existing machine to `~/.dotfiles`" has the tested order (pull; old-path install; `--enable-dev` per project; `rm` link + `mv`; install). `docs/HANDOFF-2026-11-25-other-servers.md` step 1 points to it.
+- The user already uses `~/.dotfiles` on one fresh machine (not one of the known servers).
+- **Next:** migrate sera01 with the README procedure (dev projects listed in the "Projects done" table above; `install.sh` needs sudo for the env component). Then `--check`: no `legacy anchor` line.
+- Parked minors from the reviews (follow-up issue only if the user wants): rewritten `CLAUDE.local.md` gets mode 0600 (mktemp); a symlinked `CLAUDE.local.md` is replaced by a file; `--enable-dev --dry-run --lang` preview logs `appended` where the real run logs `unchanged`; `scan_stale` does not see skill links still pointing into the old path; test polish (no-backup assert in legacy real-dir test, `CHECK_OUT` not local, CRLF dedupe, write-failure path); README cosmetics (hook-gap wording, `~` vs `$HOME` in the prefix table, list starting at 0); `~/.dotfiles` is a common name, an unrelated one gets backed up (documented in README).
+- Pre-existing on `main`: `test_second_run_quiet` fails on sera01 (`unexpected 'missing: '` in run 1, prerequisite not on PATH); not investigated.
+- **Next feature (brainstorm started, user request):** `install.sh` upgrade of installed components when newer versions exist. Survey: no upgrade path exists today; `env_step` applies only on `missing` (or non-report-only `drift`), so `ok` components are never updated. Per component: apt packages and gh/Docker repos (apt, no version check); claude, herdr, herdr-core, opencode, uv, bun (curl installers, status = binary exists); serena (`uv tool install`); nvm (latest tag at install, `nvm install --lts`); neovim pinned `NVIM_VERSION=0.12.7` (only pin, drift reinstalls); lazygit, lazydocker, procs (latest GitHub release via `lib/github_release.sh`); oh-my-zsh and zsh plugins (curl / `git clone --depth 1`, no pull). Flags in `install.sh:21-47`: `--dry-run`, `--check`, `--only`, `--enable-dev`, `--lang`. Brainstorming still to do: what "upgrade" should cover and how.

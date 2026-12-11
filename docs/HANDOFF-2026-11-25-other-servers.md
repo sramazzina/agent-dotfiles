@@ -4,14 +4,16 @@ Conversation language with the user: Italian. Artifacts: English. Server `sera01
 
 ## What travels with git and what does not
 
-- Travels (`git pull`): agent-dotfiles itself (layers, `languages/java.md`, `languages/bash.md`), and the trimmed `CLAUDE.md` of every project already migrated (pushed to `main`; serasoft-vscan also ships `.claude/` in `.gitignore`).
-- Does not travel (machine-local): `~/.agent-dotfiles` and `~/.claude` (user-level install), and per project clone `CLAUDE.local.md`, the `.git/info/exclude` entry, and `.claude/settings.local.json`.
+- Travels (`git pull`): the dotfiles repo itself (layers, `languages/java.md`, `languages/bash.md`), and the trimmed `CLAUDE.md` of every project already migrated (pushed to `main`; serasoft-vscan also ships `.claude/` in `.gitignore`).
+- Does not travel (machine-local): the installed clone (`~/.dotfiles`; `~/.agent-dotfiles` on machines not yet migrated) and `~/.claude` (user-level install), and per project clone `CLAUDE.local.md`, the `.git/info/exclude` entry, and `.claude/settings.local.json`.
 
 So every server needs the user-level install plus `--enable-dev` in each dev project clone, even for projects already migrated.
 
 ## Procedure per server
 
 1. User-level install: follow the per-server procedure in the body of #14 (steps 1–6: clone, `install.sh --dry-run`, review, `install.sh`, re-run for idempotence, `/memory` check).
+   - Machine still on `~/.agent-dotfiles` (all servers set up before 2026-12-11): follow README "Migrate an existing machine to `~/.dotfiles`" (pull; old-path `install.sh`; `--enable-dev` in each dev project; `rm` the `~/.dotfiles` link, `mv`; `install.sh`), steps back to back. Step 2 of the README is the `--enable-dev` of group A below, so do it there. Then `install.sh --check`: no `legacy anchor` line.
+   - Fresh machine: clone straight to `~/.dotfiles`.
 2. Ask the user for the list of projects on the server and the path where they live. Classify each one:
    - **A — already migrated, dev** (table below): `git pull` on `main` (check branch and unpushed commits first), then `install.sh --enable-dev <dir> --lang …` with the flags from the table, after a `--dry-run`. No CLAUDE.md analysis.
    - **B — already migrated, non-dev** (table below): `git pull` only, no install.
