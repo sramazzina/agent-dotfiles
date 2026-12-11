@@ -224,6 +224,7 @@ Order is the install order (`ENV_TOOLS`); `serena` needs `uv` before it.
 | `lazygit` | Git terminal UI | `~/.local/bin/lazygit` | GitHub release asset for the architecture, checksum verified | `lazygit --version` against the latest GitHub release of `jesseduffield/lazygit` | re-installs the release asset |
 | `lazydocker` | Docker terminal UI | `~/.local/bin/lazydocker` | GitHub release asset, checksum verified | `lazydocker --version` against the latest release of `jesseduffield/lazydocker` | re-installs the release asset |
 | `procs` | Process viewer | `~/.local/bin/procs` | GitHub release asset (no checksum published) | `procs --version` against the latest release of `dalance/procs` | re-installs the release asset |
+| `glow` | Markdown reader | `~/.local/bin/glow` | GitHub release asset, checksum verified; a snap install (`/snap/bin/glow`) is reported as drift and never removed | `glow --version` against the latest release of `charmbracelet/glow` | re-installs the release asset |
 | Node LTS | Node runtime (update only: it is installed by the `nvm` step) | `~/.nvm/versions/node/` | `nvm install --lts` | `nvm version "lts/*"` against `nvm version-remote --lts`; silent without nvm or an installed LTS | `nvm install --lts --reinstall-packages-from=current`, then `nvm alias default 'lts/*'`: global npm packages move to the new Node and new shells use it |
 
 No tool needs an always-upgrade run: every checked tool compares versions. `claude` is excluded because it updates itself.
@@ -307,7 +308,7 @@ git -C ~/.dotfiles remote set-url origin https://github.com/sramazzina/dotfiles.
 
 ### `GITHUB_TOKEN`
 
-Without a token, GitHub allows about 60 API calls per hour per address. The update check calls the API once per GitHub-based component (uv, bun, nvm, lazygit, lazydocker, procs, neovim). Export a token to raise the limit (it is sent only to the GitHub API):
+Without a token, GitHub allows about 60 API calls per hour per address. The update check calls the API once per GitHub-based component (uv, bun, nvm, lazygit, lazydocker, procs, glow, neovim). Export a token to raise the limit (it is sent only to the GitHub API):
 
 ```bash
 export GITHUB_TOKEN=<token>   # never commit it

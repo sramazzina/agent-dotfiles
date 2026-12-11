@@ -92,7 +92,7 @@ write_os_release() {
 
 # Like run_install, but PATH is a copy of /usr/bin (and /bin when it is a separate directory) without
 # the commands in HIDDEN_CMDS, so the host's own commands cannot hide the items under test.
-HIDDEN_CMDS="bat batcat fd fdfind docker gh nvim lazygit lazydocker procs"
+HIDDEN_CMDS="bat batcat fd fdfind docker gh nvim lazygit lazydocker procs glow"
 run_install_clean_path() {
   local sb="$TEST_HOME/cleanbin" n
   mkdir -p "$sb"
@@ -141,7 +141,7 @@ nvm() { if [ "$1 $2" = "version lts/*" ]; then echo v20.18.0; else return 1; fi;
 NVM
   make_shell_ok
   local t
-  for t in nvim lazygit lazydocker procs; do
+  for t in nvim lazygit lazydocker procs glow; do
     printf '#!/bin/sh\n' > "$TEST_HOME/bin/$t"; chmod +x "$TEST_HOME/bin/$t"
   done
   # nvim reports the pinned version, so tool_neovim is ok
@@ -244,12 +244,13 @@ chmod +x "$HOME/.local/bin/uv"; : > "$HOME/.local/bin/uvx"; chmod +x "$HOME/.loc
   echo '{"tag_name":"v0.40.0","assets":[]}' > "$fx/nvm.json"
   # GitHub release fixtures: one archive per tool, the binary prints its name
   local assets
-  for tool in lazygit lazydocker procs; do
+  for tool in lazygit lazydocker procs glow; do
     mkdir -p "$fx/$tool-d"; printf '#!/bin/sh\necho %s\n' "$tool" > "$fx/$tool-d/$tool"; chmod +x "$fx/$tool-d/$tool"
     case "$tool" in
       lazygit) a="lazygit_9.9.9_linux_x86_64.tar.gz" ;;
       lazydocker) a="lazydocker_9.9.9_Linux_x86_64.tar.gz" ;;
       procs) a="procs-v9.9.9-x86_64-linux.zip" ;;
+      glow) a="glow_9.9.9_Linux_x86_64.tar.gz" ;;
     esac
     case "$a" in
       *.zip) (cd "$fx/$tool-d" && zip -q "$fx/$a" "$tool") ;;
@@ -273,13 +274,14 @@ chmod +x "$HOME/.local/bin/uv"; : > "$HOME/.local/bin/uvx"; chmod +x "$HOME/.loc
     printf '%s\t%s\n' 'ohmyzsh/ohmyzsh/master/tools/install\.sh' "$fx/omz"
     printf '%s\t%s\n' 'cli\.github\.com/packages/githubcli-archive-keyring\.gpg' "$fx/key"
     printf '%s\t%s\n' 'download\.docker\.com/linux/.*/gpg' "$fx/key"
-    for tool in lazygit lazydocker procs; do
+    for tool in lazygit lazydocker procs glow; do
       printf '%s\t%s\n' "api\\.github\\.com/repos/.*/$tool/releases/latest" "$fx/$tool.json"
       printf '%s\t%s\n' "/$tool/releases/download/v9.9.9/checksums\\.txt" "$fx/$tool.sums"
     done
     printf '%s\t%s\n' 'lazygit_9\.9\.9_linux_x86_64\.tar\.gz' "$fx/lazygit_9.9.9_linux_x86_64.tar.gz"
     printf '%s\t%s\n' 'lazydocker_9\.9\.9_Linux_x86_64\.tar\.gz' "$fx/lazydocker_9.9.9_Linux_x86_64.tar.gz"
     printf '%s\t%s\n' 'procs-v9\.9\.9-x86_64-linux\.zip' "$fx/procs-v9.9.9-x86_64-linux.zip"
+    printf '%s\t%s\n' 'glow_9\.9\.9_Linux_x86_64\.tar\.gz' "$fx/glow_9.9.9_Linux_x86_64.tar.gz"
   } > "$map"
   export SHIM_CURL_MAP="$map"
 }
@@ -291,7 +293,7 @@ upd_ready() {
   unset XDG_CACHE_HOME SHIM_FAIL SHIM_APT_UPGRADABLE
   : > "$APT_SOURCES_DIR/github-cli.list"
   make_tools_ok
-  rm -f "$TEST_HOME/bin/lazygit" "$TEST_HOME/bin/lazydocker" "$TEST_HOME/bin/procs"
+  rm -f "$TEST_HOME/bin/lazygit" "$TEST_HOME/bin/lazydocker" "$TEST_HOME/bin/procs" "$TEST_HOME/bin/glow"
   export TMPDIR="$TEST_HOME/tmp"; mkdir -p "$TMPDIR"
   FX="$TEST_HOME/fx"; mkdir -p "$FX"
   export SHIM_CURL_MAP="$FX/map"; : > "$SHIM_CURL_MAP"

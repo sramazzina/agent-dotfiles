@@ -100,7 +100,7 @@ test_second_run_quiet() {
   # Exercised for real: apt universe (already ok), apt packages (stateful apt-get/dpkg-query), bat/fd links,
   # gh and docker repos (keyring and source written under the hermetic apt dirs, via sudo that really
   # runs), the curl|sh tools (claude herdr herdr-core opencode uv bun nvm), the release tools (lazygit
-  # lazydocker procs: JSON, archive and checksum fixtures), neovim (nvim stub), oh-my-zsh (+ template
+  # lazydocker procs glow: JSON, archive and checksum fixtures), neovim (nvim stub), oh-my-zsh (+ template
   # .zshrc cleanup), plugins (git clone creates the dir), theme and .zshrc links, login shell (chsh
   # state read back by getent). Not stateful: apt_universe (ok from the start).
   bare_machine
@@ -115,7 +115,7 @@ test_second_run_quiet() {
   run_full_clean
   assert_eq 0 "$RC" "first run rc"
   assert_not_contains "$OUT" "missing: " "no prerequisite missing in run 1 (user bin dirs are on PATH)"
-  local items="apt_universe apt_packages local_bin_links gh_cli docker tool_claude tool_herdr tool_herdr_core tool_opencode tool_uv tool_serena tool_bun tool_nvm tool_neovim tool_lazygit tool_lazydocker tool_procs oh_my_zsh zsh_plugins zsh_theme zshrc login_shell" i
+  local items="apt_universe apt_packages local_bin_links gh_cli docker tool_claude tool_herdr tool_herdr_core tool_opencode tool_uv tool_serena tool_bun tool_nvm tool_neovim tool_lazygit tool_lazydocker tool_procs tool_glow oh_my_zsh zsh_plugins zsh_theme zshrc login_shell" i
   for i in $items; do
     case "$i" in apt_universe) continue ;; esac   # already ok on a bare Ubuntu: nothing to apply
     assert_contains "$OUT" "changed: $i" "run 1 applied $i"
