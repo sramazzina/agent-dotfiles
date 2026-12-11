@@ -20,3 +20,12 @@ tool_bun_status() {
 tool_bun_apply() {
   ( set -o pipefail; curl -fsSL https://bun.sh/install | SHELL=/bin/sh bash )
 }
+
+# Update check. Installed: `bun --version` -> "1.4.5" (checked 2026-12-11). Latest: GitHub release tag of
+# oven-sh/bun ("bun-v1.4.5"; the installer downloads from that repo). Upgrade = _apply, so the
+# SHELL=/bin/sh protection above stays in force.
+tool_bun_outdated() {
+  local out
+  out="$(bun --version 2>/dev/null)" || return 1
+  gh_release_outdated oven-sh/bun "$out"
+}

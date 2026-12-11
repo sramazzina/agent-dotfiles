@@ -45,6 +45,26 @@ gh_release_outdated() {
   printf '%s → %s\n' "$installed" "$(version_normalize "$latest")"
 }
 
+# version_detail_outdated <installed-text> <latest-text>: prints "<installed> → <latest>" (numbers only)
+# when <latest> is newer. Returns 1 when either side has no version number.
+version_detail_outdated() {
+  local installed latest
+  installed="$(version_normalize "$1")" || return 1
+  latest="$(version_normalize "$2")" || return 1
+  version_newer "$installed" "$latest" || return 0
+  printf '%s → %s\n' "$installed" "$latest"
+}
+
+# json_version_outdated <url> <installed-text>: the _outdated body of a tool whose vendor publishes
+# {"version": "x.y.z", ...} at <url> (no token is sent). Returns 1 when it cannot tell.
+json_version_outdated() {
+  local json latest
+  json="$(curl -fsSL --max-time 30 "$1")" || return 1
+  latest="$(printf '%s' "$json" | jq -r '.version // empty')" || return 1
+  [ -n "$latest" ] || return 1
+  version_detail_outdated "$2" "$latest"
+}
+
 # Notice: apt packages that could be upgraded. Count only; this never runs apt update or sudo.
 apt_upgradable_notice() {
   local out line n=0
@@ -62,6 +82,7 @@ updates_build_ids() {
   UPDATE_IDS=(dotfiles)
   for name in "${ENV_TOOLS[@]}"; do
     [ "$name" = claude ] || UPDATE_IDS+=("tool_${name//-/_}")
+    [ "$name" != nvm ] || UPDATE_IDS+=(tool_node_lts)
   done
   UPDATE_IDS+=(oh_my_zsh zsh_plugins)
 }

@@ -33,3 +33,34 @@ tool_nvm_apply() {
   ( set -o pipefail; curl -fsSL "https://raw.githubusercontent.com/nvm-sh/nvm/$tag/install.sh" | NVM_DIR="$HOME/.nvm" PROFILE=/dev/null bash ) || return 1
   NVM_DIR="$HOME/.nvm" bash -c '. "$NVM_DIR/nvm.sh" && nvm install --lts'
 }
+
+# Runs `nvm <args>` in a fresh bash that sourced ~/.nvm/nvm.sh (nvm is a shell function).
+tool_nvm_run() {
+  NVM_DIR="$HOME/.nvm" bash -c '. "$NVM_DIR/nvm.sh" >/dev/null 2>&1; nvm "$@"' _ "$@"
+}
+
+# Update check. Installed: `nvm --version` -> "0.41.0" (checked 2026-12-11). Latest: GitHub release tag of
+# nvm-sh/nvm ("v0.41.0"). Upgrade = _apply (the install script of the latest tag, then `nvm install --lts`).
+tool_nvm_outdated() {
+  local out
+  out="$(tool_nvm_run --version 2>/dev/null)" || return 1
+  gh_release_outdated nvm-sh/nvm "$out"
+}
+
+# Node LTS: a separate update id (tool_node_lts, listed right after tool_nvm in UPDATE_IDS); it has no
+# _status and is not an ENV_TOOLS step. Installed: `nvm version "lts/*"` -> "v26.15.0" ("N/A", rc 3, when
+# no LTS is installed). Latest: `nvm version-remote --lts` -> "v26.15.0" (needs network). Both checked 2026-12-11.
+# Without nvm, or without an installed LTS, there is nothing to update (silent).
+tool_node_lts_outdated() {
+  local local_v remote_v
+  [ -r "$HOME/.nvm/nvm.sh" ] || return 0
+  local_v="$(tool_nvm_run version 'lts/*' 2>/dev/null)" || return 0
+  remote_v="$(tool_nvm_run version-remote --lts 2>/dev/null)" || return 1
+  version_detail_outdated "$local_v" "$remote_v"
+}
+
+# Installs the newest LTS (moving the global npm packages over) and makes it the default, so new shells and
+# env_path_nvm use it.
+tool_node_lts_upgrade() {
+  tool_nvm_run install --lts --reinstall-packages-from=current && tool_nvm_run alias default 'lts/*'
+}
