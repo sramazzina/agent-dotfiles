@@ -199,7 +199,7 @@ Each outdated component is upgraded in turn; one failure does not stop the other
 | Component | Purpose | Location | Installed with | Version check | Upgrade |
 |---|---|---|---|---|---|
 | apt `universe` | Repository that holds some packages (for example `eza`) | `/etc/apt/` | `add-apt-repository` on Ubuntu-family systems; `skipped` on Debian | none | not upgraded |
-| apt packages | Base utilities, listed in `packages/apt.txt`: `git jq zip unzip python3 fzf zsh ncdu duf ripgrep fd-find bat ranger zoxide eza glances iotop lsof rsync curl` | system | one `apt-get install -y` for the missing ones | none | notice only: `N apt packages upgradable (sudo apt upgrade)` |
+| apt packages | Base utilities, listed in `packages/apt.txt`: `git jq zip unzip python3 fzf zsh ncdu duf ripgrep fd-find bat ranger zoxide eza glances iotop lsof rsync curl make gcc xclip` (`make` and `gcc` build the neovim plugins, `xclip` gives neovim the system clipboard: the kickstart.nvim prerequisites) | system | one `apt-get install -y` for the missing ones | none | notice only: `N apt packages upgradable (sudo apt upgrade)` |
 | `bat` and `fd` links | Short command names for `batcat` and `fdfind` | `~/.local/bin/bat`, `~/.local/bin/fd` | symlinks, only when the target exists and the name is free (an existing file or other link is never replaced) | none | not upgraded |
 | GitHub CLI (`gh`) | GitHub from the shell | system | official GitHub apt repo (keyring in `/etc/apt/keyrings`, source in `/etc/apt/sources.list.d/`) | none | with apt (not checked) |
 | Docker | Containers | system | official Docker apt repo (`docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin`), only if `docker` is missing from `PATH`; adds the user to the `docker` group. An existing Docker is never touched | none | not upgraded |
@@ -220,10 +220,12 @@ Order is the install order (`ENV_TOOLS`); `serena` needs `uv` before it.
 | `serena` | Code navigation MCP server (`serena-agent`); the `agents` component needs `serena` and `serena-hooks` | `~/.local/bin/serena`, `~/.local/bin/serena-hooks` (uv tool) | `uv tool install --python 3.13 --prerelease allow serena-agent` | `uv tool list` against PyPI: the newest non-yanked release by upload time, prereleases included; any different version counts as an update | `uv tool upgrade --prerelease allow serena-agent` |
 | `bun` | JavaScript runtime | `~/.bun/bin/bun` | official installer script, run with `SHELL=/bin/sh` so it does not edit `~/.zshrc` | `bun --version` against the latest GitHub release of `oven-sh/bun` | re-runs the installer |
 | `nvm` | Node version manager | `~/.nvm` | official nvm script of the latest release (`PROFILE=/dev/null`), then `nvm install --lts` | `nvm --version` against the latest GitHub release of `nvm-sh/nvm` | re-runs the installer, then `nvm install --lts` |
+| `tree-sitter` | tree-sitter CLI (needed by nvim-treesitter) | the global bin dir of the nvm default Node (`nvm which default`) | `npm install -g tree-sitter-cli` with that Node, never sudo; fails when nvm or its default Node is missing | `tree-sitter --version` against the `version` field of `registry.npmjs.org/tree-sitter-cli/latest`; silent when not installed | re-runs `npm install -g tree-sitter-cli`; kept across Node LTS upgrades by `--reinstall-packages-from=current` |
 | `neovim` | Editor | system (`tools/install-nvim.sh`, removes the apt package; asks for sudo) | pinned version (`NVIM_VERSION` in `tools/neovim.sh`) | `--check`: installed against the pin (no network). Update check: a notice when upstream has a newer release | pinned: reinstalled only when the version differs from the pin; a newer release is a notice |
 | `lazygit` | Git terminal UI | `~/.local/bin/lazygit` | GitHub release asset for the architecture, checksum verified | `lazygit --version` against the latest GitHub release of `jesseduffield/lazygit` | re-installs the release asset |
 | `lazydocker` | Docker terminal UI | `~/.local/bin/lazydocker` | GitHub release asset, checksum verified | `lazydocker --version` against the latest release of `jesseduffield/lazydocker` | re-installs the release asset |
 | `procs` | Process viewer | `~/.local/bin/procs` | GitHub release asset (no checksum published) | `procs --version` against the latest release of `dalance/procs` | re-installs the release asset |
+| `glow` | Markdown reader | `~/.local/bin/glow` | GitHub release asset, checksum verified; a snap install (`/snap/bin/glow`) is reported as drift and never removed | `glow --version` against the latest release of `charmbracelet/glow` | re-installs the release asset |
 | Node LTS | Node runtime (update only: it is installed by the `nvm` step) | `~/.nvm/versions/node/` | `nvm install --lts` | `nvm version "lts/*"` against `nvm version-remote --lts`; silent without nvm or an installed LTS | `nvm install --lts --reinstall-packages-from=current`, then `nvm alias default 'lts/*'`: global npm packages move to the new Node and new shells use it |
 
 No tool needs an always-upgrade run: every checked tool compares versions. `claude` is excluded because it updates itself.
@@ -232,6 +234,7 @@ No tool needs an always-upgrade run: every checked tool compares versions. `clau
 
 | Component | Purpose | Location | Installed with | Version check | Upgrade |
 |---|---|---|---|---|---|
+| neovim starter config | Starting configuration for neovim | `${XDG_CONFIG_HOME:-~/.config}/nvim/init.lua` | `init.lua` of kickstart.nvim (`master`), seeded once and only when no nvim config dir exists (an existing dir, even empty, is never touched); the first `nvim` start installs the plugins with `vim.pack`. To be replaced later by your own config | none | never updated or overwritten |
 | oh-my-zsh | zsh framework | `~/.oh-my-zsh` | official unattended installer (`RUNZSH=no CHSH=no KEEP_ZSHRC=yes`) | git: commits behind upstream | `git pull --ff-only` |
 | `zsh-autosuggestions`, `zsh-syntax-highlighting` | zsh plugins | `$ZSH_CUSTOM/plugins/` | `git clone --depth 1` from `zsh-users` | git: commits behind upstream, per plugin | `git pull --ff-only` per plugin |
 | theme `robbyrussell` | Prompt theme from this repo | `$ZSH_CUSTOM/themes/robbyrussell.zsh-theme` | symlink to `shell/zsh/themes/` | none | follows the repo |
@@ -307,10 +310,10 @@ git -C ~/.dotfiles remote set-url origin https://github.com/sramazzina/dotfiles.
 
 ### `GITHUB_TOKEN`
 
-Without a token, GitHub allows about 60 API calls per hour per address. The update check calls the API once per GitHub-based component (uv, bun, nvm, lazygit, lazydocker, procs, neovim). Export a token to raise the limit (it is sent only to the GitHub API):
+Without a token, GitHub allows about 60 API calls per hour per address. The update check calls the API once per GitHub-based component (uv, bun, nvm, lazygit, lazydocker, procs, glow, neovim). Export a token to raise the limit (it is sent only to the GitHub API):
 
 ```bash
 export GITHUB_TOKEN=<token>   # never commit it
 ```
 
-Put it in `~/.config/exports/` so every shell has it. The `herdr`, `herdr-core`, `opencode` and `serena` checks use their own endpoints and are not affected by the limit.
+Put it in `~/.config/exports/` so every shell has it. The `herdr`, `herdr-core`, `opencode`, `serena` and `tree-sitter` (registry.npmjs.org) checks use their own endpoints and are not affected by the limit.

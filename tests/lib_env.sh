@@ -92,7 +92,7 @@ write_os_release() {
 
 # Like run_install, but PATH is a copy of /usr/bin (and /bin when it is a separate directory) without
 # the commands in HIDDEN_CMDS, so the host's own commands cannot hide the items under test.
-HIDDEN_CMDS="bat batcat fd fdfind docker gh nvim lazygit lazydocker procs"
+HIDDEN_CMDS="bat batcat fd fdfind docker gh nvim lazygit lazydocker procs glow"
 run_install_clean_path() {
   local sb="$TEST_HOME/cleanbin" n
   mkdir -p "$sb"
@@ -137,11 +137,20 @@ make_tools_ok() {
   for b in serena serena-hooks; do printf '#!/bin/sh\n' > "$HOME/.local/bin/$b"; chmod +x "$HOME/.local/bin/$b"; done
   # real nvm 0.41: `nvm version "lts/*"` prints the resolved version (rc 0) or N/A (rc 3)
   cat > "$HOME/.nvm/nvm.sh" <<'NVM'
-nvm() { if [ "$1 $2" = "version lts/*" ]; then echo v20.18.0; else return 1; fi; }
+nvm() {
+  case "$1 $2" in
+    "version lts/*") echo v20.18.0 ;;
+    "which default") echo "$HOME/.nvm/node/bin/node" ;;
+    *) return 1 ;;
+  esac
+}
 NVM
+  # tree-sitter sits in the default Node's bin dir (no node binary: PATH stays free of a fake node)
+  mkdir -p "$HOME/.nvm/node/bin"
+  printf '#!/bin/sh\n' > "$HOME/.nvm/node/bin/tree-sitter"; chmod +x "$HOME/.nvm/node/bin/tree-sitter"
   make_shell_ok
   local t
-  for t in nvim lazygit lazydocker procs; do
+  for t in nvim lazygit lazydocker procs glow; do
     printf '#!/bin/sh\n' > "$TEST_HOME/bin/$t"; chmod +x "$TEST_HOME/bin/$t"
   done
   # nvim reports the pinned version, so tool_neovim is ok
@@ -238,18 +247,39 @@ UVSHIM
 chmod +x "$HOME/.local/bin/uv"; : > "$HOME/.local/bin/uvx"; chmod +x "$HOME/.local/bin/uvx"'
   fx_installer opencode 'mkdir -p "$HOME/.opencode/bin"; : > "$HOME/.opencode/bin/opencode"'
   fx_installer bun 'mkdir -p "$HOME/.bun/bin"; : > "$HOME/.bun/bin/bun"'
-  fx_installer nvm 'mkdir -p "$HOME/.nvm"; printf "nvm() { if [ \"\$1 \$2\" = \"version lts/*\" ]; then echo v20.18.0; fi; }\n" > "$HOME/.nvm/nvm.sh"'
+  # nvm: nvm.sh answers `version lts/*` and `which default`; the default Node has an npm stub that
+  # records its argv and creates tree-sitter on `install -g tree-sitter-cli`
+  fx_installer nvm 'mkdir -p "$HOME/.nvm/node/bin"
+cat > "$HOME/.nvm/nvm.sh" <<"NVMSH"
+nvm() {
+  case "$1 $2" in
+    "version lts/*") echo v20.18.0 ;;
+    "which default") echo "$HOME/.nvm/node/bin/node" ;;
+  esac
+}
+NVMSH
+cat > "$HOME/.nvm/node/bin/npm" <<"NPMSH"
+#!/bin/sh
+echo "npm $*" >> "$TEST_HOME/calls.log"
+if [ "$1 $2 $3" = "install -g tree-sitter-cli" ]; then
+  printf "#!/bin/sh\necho tree-sitter 9.9.9 (abc)\n" > "$HOME/.nvm/node/bin/tree-sitter"; chmod +x "$HOME/.nvm/node/bin/tree-sitter"
+fi
+NPMSH
+chmod +x "$HOME/.nvm/node/bin/npm"
+ for b in node npx; do printf "#!/bin/sh\n" > "$HOME/.nvm/node/bin/$b"; chmod +x "$HOME/.nvm/node/bin/$b"; done'
   fx_installer omz 'mkdir -p "$HOME/.oh-my-zsh"; : > "$HOME/.oh-my-zsh/oh-my-zsh.sh"; [ -e "$HOME/.zshrc" ] || echo "# oh-my-zsh template" > "$HOME/.zshrc"'
   echo "key" > "$fx/key"
+  echo "-- kickstart fixture" > "$fx/kickstart"
   echo '{"tag_name":"v0.40.0","assets":[]}' > "$fx/nvm.json"
   # GitHub release fixtures: one archive per tool, the binary prints its name
   local assets
-  for tool in lazygit lazydocker procs; do
+  for tool in lazygit lazydocker procs glow; do
     mkdir -p "$fx/$tool-d"; printf '#!/bin/sh\necho %s\n' "$tool" > "$fx/$tool-d/$tool"; chmod +x "$fx/$tool-d/$tool"
     case "$tool" in
       lazygit) a="lazygit_9.9.9_linux_x86_64.tar.gz" ;;
       lazydocker) a="lazydocker_9.9.9_Linux_x86_64.tar.gz" ;;
       procs) a="procs-v9.9.9-x86_64-linux.zip" ;;
+      glow) a="glow_9.9.9_Linux_x86_64.tar.gz" ;;
     esac
     case "$a" in
       *.zip) (cd "$fx/$tool-d" && zip -q "$fx/$a" "$tool") ;;
@@ -271,15 +301,17 @@ chmod +x "$HOME/.local/bin/uv"; : > "$HOME/.local/bin/uvx"; chmod +x "$HOME/.loc
     printf '%s\t%s\n' 'api\.github\.com/repos/nvm-sh/nvm/releases/latest' "$fx/nvm.json"
     printf '%s\t%s\n' 'nvm-sh/nvm/.*/install\.sh' "$fx/nvm"
     printf '%s\t%s\n' 'ohmyzsh/ohmyzsh/master/tools/install\.sh' "$fx/omz"
+    printf '%s\t%s\n' 'nvim-lua/kickstart\.nvim/master/init\.lua$' "$fx/kickstart"
     printf '%s\t%s\n' 'cli\.github\.com/packages/githubcli-archive-keyring\.gpg' "$fx/key"
     printf '%s\t%s\n' 'download\.docker\.com/linux/.*/gpg' "$fx/key"
-    for tool in lazygit lazydocker procs; do
+    for tool in lazygit lazydocker procs glow; do
       printf '%s\t%s\n' "api\\.github\\.com/repos/.*/$tool/releases/latest" "$fx/$tool.json"
       printf '%s\t%s\n' "/$tool/releases/download/v9.9.9/checksums\\.txt" "$fx/$tool.sums"
     done
     printf '%s\t%s\n' 'lazygit_9\.9\.9_linux_x86_64\.tar\.gz' "$fx/lazygit_9.9.9_linux_x86_64.tar.gz"
     printf '%s\t%s\n' 'lazydocker_9\.9\.9_Linux_x86_64\.tar\.gz' "$fx/lazydocker_9.9.9_Linux_x86_64.tar.gz"
     printf '%s\t%s\n' 'procs-v9\.9\.9-x86_64-linux\.zip' "$fx/procs-v9.9.9-x86_64-linux.zip"
+    printf '%s\t%s\n' 'glow_9\.9\.9_Linux_x86_64\.tar\.gz' "$fx/glow_9.9.9_Linux_x86_64.tar.gz"
   } > "$map"
   export SHIM_CURL_MAP="$map"
 }
@@ -291,7 +323,7 @@ upd_ready() {
   unset XDG_CACHE_HOME SHIM_FAIL SHIM_APT_UPGRADABLE
   : > "$APT_SOURCES_DIR/github-cli.list"
   make_tools_ok
-  rm -f "$TEST_HOME/bin/lazygit" "$TEST_HOME/bin/lazydocker" "$TEST_HOME/bin/procs"
+  rm -f "$TEST_HOME/bin/lazygit" "$TEST_HOME/bin/lazydocker" "$TEST_HOME/bin/procs" "$TEST_HOME/bin/glow" "$HOME/.nvm/node/bin/tree-sitter"
   export TMPDIR="$TEST_HOME/tmp"; mkdir -p "$TMPDIR"
   FX="$TEST_HOME/fx"; mkdir -p "$FX"
   export SHIM_CURL_MAP="$FX/map"; : > "$SHIM_CURL_MAP"
