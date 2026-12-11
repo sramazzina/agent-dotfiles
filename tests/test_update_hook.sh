@@ -16,7 +16,7 @@ hook_ready() {
   cat > "$HDIR/install.stub" <<STUB
 #!/usr/bin/env bash
 echo "\$*" >> "$TEST_HOME/calls.log"
-echo "stdin=\$(readlink /proc/self/fd/0) git_prompt=\${GIT_TERMINAL_PROMPT:-}" >> "$TEST_HOME/env.log"
+echo "stdin=\$(readlink /proc/self/fd/0) git_prompt=\${GIT_TERMINAL_PROMPT:-} ssh=\${GIT_SSH_COMMAND:-}" >> "$TEST_HOME/env.log"
 exit 0
 STUB
   chmod +x "$HDIR/install.stub"
@@ -29,7 +29,8 @@ run_hook() {
   local env_args=(DOTFILES_INSTALL="$HDIR/install.stub")
   [ "${HOOK_TTY:-1}" = 1 ] && env_args+=(DOTFILES_UPDATE_TTY=1)
   [ -n "${HOOK_ENV[*]:-}" ] && env_args+=("${HOOK_ENV[@]}")
-  HOUT="$(printf '%s' "$input" | env "${env_args[@]}" zsh -f -c "source '$HDIR/update-check.zsh'" 2>&1)"
+  # The answer arrives after the prompt is up: the hook discards input that is already pending (type-ahead).
+  HOUT="$( { trap '' PIPE; [ -z "$input" ] || sleep 0.3; printf '%s' "$input" 2>/dev/null || true; } | env "${env_args[@]}" zsh -f -c "source '$HDIR/update-check.zsh'" 2>&1)"
 }
 
 # hook_calls_wait PATTERN: poll up to 2 s for PATTERN in calls.log.
@@ -71,6 +72,25 @@ test_hook_background_check_has_no_stdin_and_no_git_prompt() {
   assert_contains "$(cat "$TEST_HOME/env.log")" "git_prompt=0" "GIT_TERMINAL_PROMPT"
 }
 
+test_hook_background_check_runs_ssh_in_batch_mode_with_timeouts() {
+  hook_ready
+  run_hook
+  hook_calls_wait -- "--check-updates" || fail "no background --check-updates within 2 s"
+  sleep 0.2
+  assert_contains "$(cat "$TEST_HOME/env.log")" "-o BatchMode=yes" "ssh must never ask for a passphrase"
+  assert_contains "$(cat "$TEST_HOME/env.log")" "-o ConnectTimeout=15" "ssh connect limit"
+  assert_contains "$(cat "$TEST_HOME/env.log")" "-o ServerAliveInterval=15" "ssh stall limit"
+}
+
+test_hook_background_check_extends_user_git_ssh_command() {
+  hook_ready
+  HOOK_ENV=(GIT_SSH_COMMAND="ssh -i /k/id")
+  run_hook
+  hook_calls_wait -- "--check-updates" || fail "no background --check-updates within 2 s"
+  sleep 0.2
+  assert_contains "$(cat "$TEST_HOME/env.log")" "ssh=ssh -i /k/id -o BatchMode=yes" "user command kept, options appended"
+}
+
 test_hook_no_check_when_fresh() {
   hook_ready
   date +%s > "$HCACHE/last-check"
@@ -97,6 +117,17 @@ test_hook_prompt_empty_answer_runs_upgrade() {
   hook_item_cache
   run_hook $'\n'
   assert_contains "$(cat "$TEST_HOME/calls.log")" "--upgrade" "Enter means yes"
+}
+
+test_hook_prompt_discards_typed_ahead_input() {
+  hook_ready
+  hook_item_cache
+  # An Enter typed before the prompt appeared must not count as the default yes; the real answer (n) comes later.
+  HOUT="$( { printf '\n'; sleep 0.4; printf 'n\n'; } | env DOTFILES_INSTALL="$HDIR/install.stub" DOTFILES_UPDATE_TTY=1 \
+    zsh -f -c "source '$HDIR/update-check.zsh'" 2>&1)"
+  assert_contains "$HOUT" "Update now? [Y/n]" "question"
+  assert_not_contains "$(cat "$TEST_HOME/calls.log")" "--upgrade" "stray Enter must not start the upgrade"
+  [ ! -e "$HCACHE/updates" ] || fail "the later n was not read"
 }
 
 test_hook_prompt_no_clears_cache() {
@@ -162,7 +193,7 @@ test_hook_lock_released_after_prompt_while_shell_lives() {
   hook_ready
   hook_item_cache
   # first shell answers n, then stays alive for 2 s (bounded); a second shell must still get a prompt
-  ( printf 'n\n' | env DOTFILES_INSTALL="$HDIR/install.stub" DOTFILES_UPDATE_TTY=1 \
+  ( { sleep 0.3; printf 'n\n'; } | env DOTFILES_INSTALL="$HDIR/install.stub" DOTFILES_UPDATE_TTY=1 \
       zsh -f -c "source '$HDIR/update-check.zsh'; sleep 2" >/dev/null 2>&1 ) &
   local bg=$!
   for _ in $(seq 1 20); do [ ! -e "$HCACHE/updates" ] && break; sleep 0.1; done

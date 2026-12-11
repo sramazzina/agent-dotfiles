@@ -26,7 +26,7 @@ dotfiles_update_check() {
   local cache="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles"
   local updates="$cache/updates" last_file="$cache/last-check"
   local -a lines items notes
-  local line id detail reply last lockfd
+  local line id detail reply last lockfd _discard
 
   if [[ -s "$updates" ]]; then
     # One prompt at a time across shells. The lock is held only while this function runs (the always block
@@ -34,6 +34,8 @@ dotfiles_update_check() {
     : >> "$cache/prompt.lock" 2>/dev/null
     zsystem flock -t 0 -f lockfd "$cache/prompt.lock" 2>/dev/null || return 0
     {
+      # another shell may have answered n and removed the file between the first test and the lock
+      [[ -s "$updates" ]] || return 0
       lines=("${(@f)$(<"$updates")}")
       items=("${(@M)lines:#item *}")
       notes=("${(@M)lines:#note *}")
@@ -51,6 +53,8 @@ dotfiles_update_check() {
         printf '  %-12s %s\n' "${id#tool_}" "$detail"
       done
       for line in "${notes[@]}"; do print -r -- "  note: ${line#note }"; done
+      # drop input typed ahead before the prompt: a stray Enter would count as the default yes
+      while read -t 0 -k 1 -s -u 0 _discard; do :; done 2>/dev/null
       print -n -- "Update now? [Y/n] "
       if read -r -t "${DOTFILES_UPDATE_TIMEOUT:-30}" reply; then
         case "$reply" in
@@ -69,8 +73,14 @@ dotfiles_update_check() {
   last=""
   [[ -r "$last_file" ]] && last="$(<"$last_file")"
   if [[ "$last" != <-> ]] || (( EPOCHSECONDS - last > ${DOTFILES_UPDATE_DAYS:-1} * 86400 )); then
-    # stdin from /dev/null and no git prompt: a prompt would stop the disowned job while it holds check.lock
-    GIT_TERMINAL_PROMPT=0 "$install" --check-updates </dev/null >/dev/null 2>&1 &!
+    # Never ask anything and never hang: stdin from /dev/null and no git prompt; ssh in batch mode with
+    # timeouts (ssh reads passphrases from /dev/tty, so also drop the terminal with setsid when it exists).
+    # A prompt would stop the disowned job while it holds check.lock. A user GIT_SSH_COMMAND is extended.
+    local -a detach=()
+    (( $+commands[setsid] )) && detach=(setsid)
+    GIT_TERMINAL_PROMPT=0 \
+    GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh} -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=2" \
+      "${detach[@]}" "$install" --check-updates </dev/null >/dev/null 2>&1 &!
   fi
   return 0
 }

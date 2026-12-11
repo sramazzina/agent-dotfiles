@@ -356,7 +356,8 @@ zsh_plugins_apply() {
 # Returns 1 when the fetch or the count fails (no network, no upstream, not a git checkout).
 git_behind() {
   local n
-  git -C "$1" fetch -q || return 1
+  # low-speed limit: a stalled https fetch aborts after 30 s instead of holding the check lock
+  git -C "$1" -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 fetch -q || return 1
   n="$(git -C "$1" rev-list --count 'HEAD..@{u}')" || return 1
   printf '%s\n' "${n:-0}"
 }
@@ -368,11 +369,16 @@ git_ahead() {
   printf '%s\n' "${n:-0}"
 }
 
-# Prints "<N> commits" when the clone in <dir> is behind its upstream, nothing when it is current.
+# Prints "<N> commits" when the clone in <dir> is behind its upstream, "skip diverged" when it also has local
+# commits (--ff-only would fail), nothing when it is current.
 git_clone_outdated() {
-  local n
+  local n a
   n="$(git_behind "$1")" || return 1
-  if [ "$n" -gt 0 ]; then printf '%s commits\n' "$n"; fi
+  if [ "$n" -gt 0 ]; then
+    a="$(git_ahead "$1")" || return 1
+    if [ "$a" -gt 0 ]; then printf 'skip diverged\n'; return 0; fi
+    printf '%s commits\n' "$n"
+  fi
   return 0
 }
 
@@ -380,15 +386,21 @@ oh_my_zsh_outdated() { git_clone_outdated "$HOME/.oh-my-zsh"; }
 
 oh_my_zsh_upgrade() { git -C "$HOME/.oh-my-zsh" pull --ff-only -q; }
 
-# Prints "<plugin> <N> commits" for every plugin clone that is behind, joined by ", ".
+# Prints "<plugin> <N> commits" for every plugin clone that is behind, joined by ", ". Diverged clones are
+# left out; when only diverged clones are behind it prints "skip diverged (<plugin>, ...)".
 zsh_plugins_outdated() {
-  local name dir out="" d
+  local name dir out="" skipped="" d
   dir="$(zsh_custom_dir)/plugins"
   for name in "${ZSH_PLUGINS[@]}"; do
     d="$(git_clone_outdated "$dir/$name")" || return 1
-    if [ -n "$d" ]; then out="${out:+$out, }$name $d"; fi
+    case "$d" in
+      "") ;;
+      skip*) skipped="${skipped:+$skipped, }$name" ;;
+      *) out="${out:+$out, }$name $d" ;;
+    esac
   done
-  if [ -n "$out" ]; then printf '%s\n' "$out"; fi
+  if [ -n "$out" ]; then printf '%s\n' "$out"
+  elif [ -n "$skipped" ]; then printf 'skip diverged (%s)\n' "$skipped"; fi
   return 0
 }
 
@@ -397,7 +409,7 @@ zsh_plugins_upgrade() {
   dir="$(zsh_custom_dir)/plugins"
   for name in "${ZSH_PLUGINS[@]}"; do
     n="$(git_behind "$dir/$name")" || return 1
-    if [ "$n" -gt 0 ]; then git -C "$dir/$name" pull --ff-only -q || return 1; fi
+    if [ "$n" -gt 0 ] && [ "$(git_ahead "$dir/$name")" = 0 ]; then git -C "$dir/$name" pull --ff-only -q || return 1; fi
   done
 }
 

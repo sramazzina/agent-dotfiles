@@ -61,7 +61,7 @@ Exit codes:
 
 | Code | Meaning |
 |---|---|
-| `0` | Success (with `--check`: aligned). `--check-updates` always exits 0, also when a look failed. |
+| `0` | Success (with `--check`: aligned). `--check-updates` exits 0, also when a look failed; it exits 2 only on an unsupported platform. |
 | `1` | A `failed:` line; a missing `jq` or `claude`; a skipped MCP or settings step; with `--check`, a machine that is not aligned. |
 | `2` | Usage error (any invalid combination, a missing or empty option argument, an unknown language) or an `env` platform refusal. |
 
@@ -118,7 +118,7 @@ The repo `.zshrc` loads `shell/zsh/update-check.zsh`. In an interactive shell it
 
 ### How it works
 
-1. Once per interval (default 1 day) the shell starts `install.sh --check-updates` in the background and prints nothing. The time of the last look is stored in the cache.
+1. Once per interval (default 1 day) the shell starts `install.sh --check-updates` in the background and prints nothing. The time of the last look is stored in the cache. The background look never asks anything: it has no terminal, `ssh` runs in batch mode (no passphrase or host-key prompt) with connect timeouts, and `git fetch` gives up on a stalled transfer. A look that cannot connect fails silently. `--check-updates` run by hand may still prompt.
 2. The check asks each installed component whether a newer version exists (see the components table) and writes the result to the cache.
 3. The next interactive shell finds updates in the cache, lists them and asks:
 
@@ -180,7 +180,7 @@ A run of `--check-updates` rewrites `updates` and `last-check`. Delete `last-che
 
 - the checkout is on branch `main`;
 - there are no local changes to tracked files (untracked files do not count);
-- the checkout is behind `origin/main` and has no commits of its own that `origin/main` lacks. A diverged checkout is reported as `skipped: dotfiles (diverged from origin/main)`.
+- the checkout is behind `origin/main` and has no commits of its own that `origin/main` lacks. A diverged checkout is reported as `skipped: dotfiles (diverged from origin/main)`. The oh-my-zsh and plugin clones follow the same rule: a clone with local commits is reported as `skipped: oh_my_zsh (diverged)` or `skipped: zsh_plugins (diverged (<plugin>))` and is not pulled.
 
 Otherwise it is reported as `skipped: dotfiles (not on main)` or `(local changes)` and left alone. This keeps the update from touching work in progress. The update is `git pull --ff-only`: it never merges.
 
@@ -243,7 +243,7 @@ The repo `.zshrc` puts `~/.local/bin` and `~/.opencode/bin` on `PATH`, initialis
 
 ### Agents
 
-`./install.sh --only agents` runs these on any system. Prerequisites: `jq` and `claude` (without them the settings and MCP steps are skipped and the run exits 1). Also reported when missing: `git`, `gh`, `serena`, `serena-hooks`, `uvx`, `node`, `npx`. `claude` and `gh` should be logged in. These items have no version check and are not upgraded by `--upgrade`; re-run `./install.sh --only agents` after a pull.
+`./install.sh --only agents` runs these on any system. Prerequisites: `jq` and `claude` (without them the settings and MCP steps are skipped and the run exits 1). Also reported when missing: `git`, `gh`, `serena`, `serena-hooks`, `uvx`, `node`, `npx`. `claude` and `gh` should be logged in. These items have no version check and are not upgraded by `--upgrade`; after a manual `git pull`, re-run `./install.sh --only agents` (a pull done by `--upgrade` already does this: the restarted run executes `agents`).
 
 | Item | Purpose | Location | How it is applied |
 |---|---|---|---|
@@ -303,7 +303,7 @@ git -C ~/.dotfiles remote set-url origin https://github.com/sramazzina/dotfiles.
 | Another check or prompt seems stuck | A second `--check-updates` running at the same time does nothing (it holds `check.lock`). Wait for the first to end. A lock is released when its process ends; a stale file is harmless. |
 | `--upgrade` asks for the sudo password after a pull | The pull changed the repo and the restarted run applies the normal install first; a new apt package or step may need root. |
 | `--check` says `drift: tool_nvm (apt nodejs also installed)` | Remove the apt package by hand: `sudo apt-get remove nodejs npm`. |
-| `failed: <id>` after `--upgrade` | Run the installer for that component again with `./install.sh`; exit code was 1. Other components were still upgraded. |
+| `failed: <id>` after `--upgrade` | Run `./install.sh --upgrade` again (a plain `./install.sh` only installs missing tools); the exit code was 1. Other components were still upgraded. |
 
 ### `GITHUB_TOKEN`
 

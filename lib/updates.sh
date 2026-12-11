@@ -3,7 +3,7 @@
 #
 # Component contract (an id is "tool_<name>", "dotfiles", "oh_my_zsh", "zsh_plugins", ...):
 #   <id>_outdated        prints nothing (current), ONE detail line (an update is available, e.g.
-#                        "0.44.1 -> 0.45.0") or "skip <reason>" (cannot update now); returns non-zero
+#                        "0.44.1 → 0.45.0") or "skip <reason>" (cannot update now); returns non-zero
 #                        when it cannot tell. Called inside $(...): it must ONLY print.
 #   <id>_upgrade         optional; what --upgrade runs for an outdated id (default: <id>_apply).
 #   <id>_always_upgrade  optional marker, instead of _outdated: the id has no cheap "is it current"

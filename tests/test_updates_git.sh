@@ -142,3 +142,48 @@ test_omz_and_plugin_behind_upgraded() {
     assert_eq "$(git -C "$d" rev-parse '@{u}')" "$(git -C "$d" rev-parse HEAD)" "HEAD of $d"
   done
 }
+
+test_git_behind_fetch_has_low_speed_limit() {
+  upd_ready
+  : > "$TEST_HOME/calls.log"
+  # the git shim logs its argv and prints nothing: the count is empty, i.e. 0
+  (source "$REPO_ROOT/lib/common.sh"; source "$REPO_ROOT/lib/env.sh"; PATH="$TEST_HOME/bin:$PATH" git_behind /nonexistent >/dev/null)
+  local fetch; fetch="$(grep -- ' fetch ' "$TEST_HOME/calls.log")"
+  assert_contains "$fetch" "http.lowSpeedLimit=1000" "low speed limit"
+  assert_contains "$fetch" "http.lowSpeedTime=30" "low speed time"
+}
+
+test_omz_diverged_skipped_not_listed_not_pulled() {
+  git_ready
+  rm -rf "$HOME/.oh-my-zsh"
+  git_pair "$HOME/.oh-my-zsh"
+  push_commits "$HOME/.oh-my-zsh.pusher" 1
+  echo local >> "$HOME/.oh-my-zsh/local.txt"
+  git -C "$HOME/.oh-my-zsh" add -A; git -C "$HOME/.oh-my-zsh" commit -q -m local
+  local head; head="$(git -C "$HOME/.oh-my-zsh" rev-parse HEAD)"
+  run_upd --check-updates
+  assert_contains "$OUT" "skipped: oh_my_zsh (diverged)" "check-updates"
+  assert_not_contains "$(cat "$CACHE/updates")" "oh_my_zsh" "a skip is not cached"
+  run_upd --upgrade
+  assert_contains "$OUT" "skipped: oh_my_zsh (diverged)" "upgrade"
+  assert_eq "$head" "$(git -C "$HOME/.oh-my-zsh" rev-parse HEAD)" "local commit is still HEAD"
+}
+
+test_plugin_diverged_skipped_not_pulled() {
+  git_ready
+  rm -rf "$HOME/.oh-my-zsh"
+  git_pair "$HOME/.oh-my-zsh"
+  local plugins="$HOME/.oh-my-zsh/custom/plugins" p="$HOME/.oh-my-zsh/custom/plugins/zsh-autosuggestions"
+  mkdir -p "$plugins"
+  git_pair "$p"
+  git_pair "$plugins/zsh-syntax-highlighting"
+  push_commits "$p.pusher" 1
+  echo local >> "$p/local.txt"
+  git -C "$p" add -A; git -C "$p" commit -q -m local
+  local head; head="$(git -C "$p" rev-parse HEAD)"
+  run_upd --check-updates
+  assert_contains "$OUT" "skipped: zsh_plugins (diverged (zsh-autosuggestions))" "check-updates"
+  assert_not_contains "$(cat "$CACHE/updates")" "zsh_plugins" "a skip is not cached"
+  run_upd --upgrade
+  assert_eq "$head" "$(git -C "$p" rev-parse HEAD)" "local commit is still HEAD"
+}
