@@ -54,6 +54,15 @@ test_universe_ok_when_enabled() {
   assert_not_contains "$(cat "$TEST_HOME/calls.log")" "add-apt-repository" "not called"
 }
 
+# Regression #54: grep -q closes the pipe on the first match; a producer still writing gets SIGPIPE and,
+# under pipefail, the status wrongly became drift. The shim prints 400 KB after the universe line.
+test_universe_ok_with_large_apt_cache_output() {
+  env_ready; make_repos_ok
+  SHIM_APT_BIG=1 SHIM_INSTALLED="$(all_pkgs) gh" run_install_clean_path --check
+  assert_contains "$OUT" "ok: apt_universe" "enabled universe is not drift"
+  assert_not_contains "$OUT" "drift: apt_universe" "no false drift"
+}
+
 test_universe_disabled_is_enabled_via_sudo() {
   env_ready; make_repos_ok
   SHIM_NO_UNIVERSE=1 SHIM_INSTALLED="$(all_pkgs) gh" run_install_clean_path

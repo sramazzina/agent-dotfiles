@@ -27,6 +27,9 @@ tool_nvm_report_only() { :; }
 tool_nvm_apply() {
   local tag
   tag="$(gh_latest_tag nvm-sh/nvm)" || return 1
-  ( set -o pipefail; curl -fsSL "https://raw.githubusercontent.com/nvm-sh/nvm/$tag/install.sh" | PROFILE=/dev/null bash ) || return 1
+  # The installer installs to $NVM_DIR, else $XDG_CONFIG_HOME/nvm, else ~/.nvm: pin it to ~/.nvm (what status checks).
+  # It also refuses a non-default NVM_DIR that does not exist, so create ~/.nvm first.
+  mkdir -p "$HOME/.nvm" || return 1
+  ( set -o pipefail; curl -fsSL "https://raw.githubusercontent.com/nvm-sh/nvm/$tag/install.sh" | NVM_DIR="$HOME/.nvm" PROFILE=/dev/null bash ) || return 1
   NVM_DIR="$HOME/.nvm" bash -c '. "$NVM_DIR/nvm.sh" && nvm install --lts'
 }
