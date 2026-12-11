@@ -199,7 +199,7 @@ Each outdated component is upgraded in turn; one failure does not stop the other
 | Component | Purpose | Location | Installed with | Version check | Upgrade |
 |---|---|---|---|---|---|
 | apt `universe` | Repository that holds some packages (for example `eza`) | `/etc/apt/` | `add-apt-repository` on Ubuntu-family systems; `skipped` on Debian | none | not upgraded |
-| apt packages | Base utilities, listed in `packages/apt.txt`: `git jq zip unzip python3 fzf zsh ncdu duf ripgrep fd-find bat ranger zoxide eza glances iotop lsof rsync curl` | system | one `apt-get install -y` for the missing ones | none | notice only: `N apt packages upgradable (sudo apt upgrade)` |
+| apt packages | Base utilities, listed in `packages/apt.txt`: `git jq zip unzip python3 fzf zsh ncdu duf ripgrep fd-find bat ranger zoxide eza glances iotop lsof rsync curl make gcc xclip` (`make` and `gcc` build the neovim plugins, `xclip` gives neovim the system clipboard: the kickstart.nvim prerequisites) | system | one `apt-get install -y` for the missing ones | none | notice only: `N apt packages upgradable (sudo apt upgrade)` |
 | `bat` and `fd` links | Short command names for `batcat` and `fdfind` | `~/.local/bin/bat`, `~/.local/bin/fd` | symlinks, only when the target exists and the name is free (an existing file or other link is never replaced) | none | not upgraded |
 | GitHub CLI (`gh`) | GitHub from the shell | system | official GitHub apt repo (keyring in `/etc/apt/keyrings`, source in `/etc/apt/sources.list.d/`) | none | with apt (not checked) |
 | Docker | Containers | system | official Docker apt repo (`docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin`), only if `docker` is missing from `PATH`; adds the user to the `docker` group. An existing Docker is never touched | none | not upgraded |
@@ -234,6 +234,7 @@ No tool needs an always-upgrade run: every checked tool compares versions. `clau
 
 | Component | Purpose | Location | Installed with | Version check | Upgrade |
 |---|---|---|---|---|---|
+| neovim starter config | Starting configuration for neovim | `${XDG_CONFIG_HOME:-~/.config}/nvim/init.lua` | `init.lua` of kickstart.nvim (`master`), seeded once and only when no nvim config dir exists (an existing dir, even empty, is never touched); the first `nvim` start installs the plugins with `vim.pack`. To be replaced later by your own config | none | never updated or overwritten |
 | oh-my-zsh | zsh framework | `~/.oh-my-zsh` | official unattended installer (`RUNZSH=no CHSH=no KEEP_ZSHRC=yes`) | git: commits behind upstream | `git pull --ff-only` |
 | `zsh-autosuggestions`, `zsh-syntax-highlighting` | zsh plugins | `$ZSH_CUSTOM/plugins/` | `git clone --depth 1` from `zsh-users` | git: commits behind upstream, per plugin | `git pull --ff-only` per plugin |
 | theme `robbyrussell` | Prompt theme from this repo | `$ZSH_CUSTOM/themes/robbyrussell.zsh-theme` | symlink to `shell/zsh/themes/` | none | follows the repo |

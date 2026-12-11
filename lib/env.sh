@@ -302,6 +302,32 @@ docker_apply() {
   log "note: log out and in again for the docker group"
 }
 
+# --- neovim starter config: kickstart.nvim init.lua, seeded once when no nvim config dir exists ---
+
+NVIM_KICKSTART_URL="https://raw.githubusercontent.com/nvim-lua/kickstart.nvim/master/init.lua"
+
+nvim_config_dir() { printf '%s' "${XDG_CONFIG_HOME:-$HOME/.config}/nvim"; }
+
+# Any existing dir counts (even empty): an existing config is never touched.
+nvim_config_status() {
+  if [ -e "$(nvim_config_dir)" ]; then echo ok; else echo missing; fi
+}
+
+# Downloads into a temp file first: a failed download leaves no <dir> and no temp file.
+nvim_config_apply() {
+  local dir parent tmp
+  dir="$(nvim_config_dir)"; parent="$(dirname "$dir")"
+  mkdir -p "$parent" || return 1
+  tmp="$(mktemp "$parent/.nvim-init.XXXXXX")" || return 1
+  if curl -fsSL --max-time 30 "$NVIM_KICKSTART_URL" -o "$tmp" \
+      && mkdir -p "$dir" && mv "$tmp" "$dir/init.lua"; then
+    return 0
+  fi
+  rm -f "$tmp"
+  rmdir "$dir" 2>/dev/null || true
+  return 1
+}
+
 # --- shell: oh-my-zsh, plugins, theme, ~/.zshrc, login shell ---
 
 ZSH_PLUGINS=(zsh-autosuggestions zsh-syntax-highlighting)
@@ -506,6 +532,7 @@ env_main() {
     env_step "tool_${name//-/_}"
     if [ "$name" = nvm ]; then env_path_nvm; fi
   done
+  env_step nvim_config
   env_step oh_my_zsh
   env_step zsh_plugins
   env_step zsh_theme

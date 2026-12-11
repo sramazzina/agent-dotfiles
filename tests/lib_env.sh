@@ -269,6 +269,7 @@ chmod +x "$HOME/.nvm/node/bin/npm"
  for b in node npx; do printf "#!/bin/sh\n" > "$HOME/.nvm/node/bin/$b"; chmod +x "$HOME/.nvm/node/bin/$b"; done'
   fx_installer omz 'mkdir -p "$HOME/.oh-my-zsh"; : > "$HOME/.oh-my-zsh/oh-my-zsh.sh"; [ -e "$HOME/.zshrc" ] || echo "# oh-my-zsh template" > "$HOME/.zshrc"'
   echo "key" > "$fx/key"
+  echo "-- kickstart fixture" > "$fx/kickstart"
   echo '{"tag_name":"v0.40.0","assets":[]}' > "$fx/nvm.json"
   # GitHub release fixtures: one archive per tool, the binary prints its name
   local assets
@@ -300,6 +301,7 @@ chmod +x "$HOME/.nvm/node/bin/npm"
     printf '%s\t%s\n' 'api\.github\.com/repos/nvm-sh/nvm/releases/latest' "$fx/nvm.json"
     printf '%s\t%s\n' 'nvm-sh/nvm/.*/install\.sh' "$fx/nvm"
     printf '%s\t%s\n' 'ohmyzsh/ohmyzsh/master/tools/install\.sh' "$fx/omz"
+    printf '%s\t%s\n' 'nvim-lua/kickstart\.nvim/master/init\.lua$' "$fx/kickstart"
     printf '%s\t%s\n' 'cli\.github\.com/packages/githubcli-archive-keyring\.gpg' "$fx/key"
     printf '%s\t%s\n' 'download\.docker\.com/linux/.*/gpg' "$fx/key"
     for tool in lazygit lazydocker procs glow; do

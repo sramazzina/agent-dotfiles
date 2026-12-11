@@ -19,3 +19,6 @@ iotop
 lsof
 rsync
 curl
+make
+gcc
+xclip
