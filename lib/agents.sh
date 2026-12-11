@@ -24,6 +24,9 @@ link_all() {
   link_to "$HOME/.dotfiles" "$REPO_ROOT"
   link_to "$HOME/.claude/CLAUDE.md" "$REPO_ROOT/agents/claude/CLAUDE.md"
   link_to "$HOME/.claude/profiles/dev.md" "$REPO_ROOT/agents/claude/dev.md"
+  # opencode falls back to ~/.claude/CLAUDE.md without this file; link the neutral rules (no Claude-only routing).
+  # Same XDG rule as nvim_config_dir in lib/env.sh. link_to creates the directory only when missing.
+  link_to "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/AGENTS.md" "$REPO_ROOT/AGENTS.md"
   for d in "$REPO_ROOT"/skills/*/; do
     [ -d "$d" ] || continue
     name="$(basename "$d")"
@@ -41,7 +44,7 @@ check_legacy_anchor() {
 # Report (never delete) links into this clone whose source no longer exists.
 scan_stale() {
   local l t
-  for l in "$HOME"/.claude/rules/* "$HOME"/.claude/skills/*; do
+  for l in "$HOME"/.claude/rules/* "$HOME"/.claude/skills/* "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/AGENTS.md"; do
     [ -L "$l" ] || continue
     t="$(readlink "$l")"
     case "$t" in

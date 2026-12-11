@@ -253,6 +253,7 @@ The repo `.zshrc` puts `~/.local/bin` and `~/.opencode/bin` on `PATH`, initialis
 | Anchor | Fixed path for all imports | `~/.dotfiles` | symlink to the clone (left as is if the clone is there) |
 | Global rules | Universal rules for every project | `~/.claude/CLAUDE.md` | symlink to `agents/claude/CLAUDE.md` |
 | Dev profile | Development rules, opt-in per project | `~/.claude/profiles/dev.md` | symlink to `agents/claude/dev.md` |
+| opencode rules | Neutral rules only, so opencode does not fall back to the Claude-only `~/.claude/CLAUDE.md` | `${XDG_CONFIG_HOME:-$HOME/.config}/opencode/AGENTS.md` | symlink to the clone's `AGENTS.md` (`~/.dotfiles/AGENTS.md` when installed from the anchor); an existing real file is backed up; other files in that directory are never touched. Restart the opencode service (`opencode service restart`) or the herdr-started opencode sessions to pick it up |
 | Skills | Skills from `skills/` (today `serena-query-project`) | `~/.claude/skills/<name>` | symlink per skill; `~/.claude/skills/synced` is never touched |
 | Settings | Enforced and seeded Claude Code settings | `~/.claude/settings.json` | merge of `agents/claude/settings.fragment.json`. Enforced keys always win; seeded keys (`model`, `effortLevel`) only when absent; `permissions` and `autoMode` lists are merged as a union with local entries; other local keys are kept |
 | MCP servers | `context7` and `serena` | user scope in `~/.claude.json` | `claude mcp add`. An existing server with a different definition is reported as `drift` and never overwritten |

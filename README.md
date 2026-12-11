@@ -105,7 +105,7 @@ export CONTEXT7_API_KEY=...        # needed only for the first context7 registra
 What it does:
 
 - Creates the anchor `~/.dotfiles` (symlink to the clone; if the clone is already there it is left as-is). All imports use this anchor.
-- Symlinks `~/.claude/CLAUDE.md`, `~/.claude/profiles/dev.md`, and each skill into `~/.claude/skills/`. `~/.claude/skills/synced` is never touched.
+- Symlinks `~/.claude/CLAUDE.md`, `~/.claude/profiles/dev.md`, `~/.config/opencode/AGENTS.md` (neutral rules only, under `$XDG_CONFIG_HOME` if set), and each skill into `~/.claude/skills/`. `~/.claude/skills/synced` is never touched.
 - Merges `agents/claude/settings.fragment.json` into `~/.claude/settings.json` (a real, local file; a symlinked one is written through to its target). Enforced keys always win (`hooks` is replaced as a whole); seeded keys (`model: opus`, `effortLevel: medium`) are written only when absent. `permissions.deny|ask|allow` and `autoMode.soft_deny|allow|hard_deny|environment` are merged as a union with local entries. Any other local key is preserved.
 
   Enforced settings: `permissions.defaultMode: auto`, `env.CLAUDE_CODE_SUBAGENT_MODEL: sonnet`, the Serena and guard hooks, `statusLine` (ccstatusline), `idleCompaction: false`, `attribution` (empty commit and PR text, no session URL: the global Commit hygiene rule forbids attribution lines; object form works on older Claude Code), `enabledPlugins` (superpowers, playwright), `skillOverrides`, and the `autoMode` block (see the guard section). `language: italian` is also enforced; any local `voice` key is left untouched.
