@@ -82,6 +82,16 @@ Apt `nodejs` next to nvm is reported as `drift` and never removed by the install
 
 Re-running is safe and quiet: a run on an aligned machine prints only `unchanged:` lines and changes nothing (neovim is pinned, so it is `unchanged` while the installed version matches). A report-only drift (apt `nodejs` next to nvm) prints `unchanged: tool_nvm (drift: apt nodejs also installed)` and is not fixed.
 
+### Migrate an existing machine to `~/.dotfiles`
+
+Run these three steps back to back:
+
+1. `mv ~/.agent-dotfiles ~/.dotfiles`
+2. `~/.dotfiles/install.sh`: updates `~/.claude/CLAUDE.md`, the hook and the `~/.zshrc` link. The legacy drift line disappears.
+3. `~/.dotfiles/install.sh --enable-dev <project> --lang <lang>...` in each dev project. It rewrites `@~/.agent-dotfiles/` imports in `CLAUDE.local.md` to `@~/.dotfiles/`.
+
+Between step 1 and step 3 the imports of projects not yet rewritten do not load. Running the new `install.sh` before the `mv` is a safe transitional state: both paths work and the legacy anchor is reported as drift. The installer never moves, deletes or relinks `~/.agent-dotfiles`.
+
 ## Packages
 
 `packages/apt.txt` lists one package per line (comments allowed):
@@ -211,7 +221,7 @@ The universal rules apply everywhere automatically. The development layer is opt
 ~/.dotfiles/install.sh --enable-dev /path/to/project [--lang <lang>]...    # --dry-run supported
 ```
 
-This adds the line `@~/.claude/profiles/dev.md` to `<project>/CLAUDE.local.md` (created if absent, no-op if present) and, in a git repo, adds `CLAUDE.local.md` to the repo-local `.git/info/exclude` (not `.gitignore`, so no tracked file changes; skipped if already ignored). Each `--lang <lang>` (repeatable) then appends `@~/.dotfiles/languages/<lang>.md` after the dev import, once per language. An unknown language name prints `unknown language: <name>` and `available: ...`, exits 2 and writes nothing. `--lang` without `--enable-dev` is a usage error. It never commits. The first Claude session in the project shows a one-time external-import approval dialog: accept it (declining disables the import permanently for that project).
+This adds the line `@~/.claude/profiles/dev.md` to `<project>/CLAUDE.local.md` (created if absent, no-op if present) and, in a git repo, adds `CLAUDE.local.md` to the repo-local `.git/info/exclude` (not `.gitignore`, so no tracked file changes; skipped if already ignored). Each `--lang <lang>` (repeatable) then appends `@~/.dotfiles/languages/<lang>.md` after the dev import, once per language. An unknown language name prints `unknown language: <name>` and `available: ...`, exits 2 and writes nothing. `--lang` without `--enable-dev` is a usage error. Any `@~/.agent-dotfiles/` import already in `CLAUDE.local.md` is first rewritten to `@~/.dotfiles/` (duplicates dropped, logged as `changed: ... (legacy imports)`). It never commits. The first Claude session in the project shows a one-time external-import approval dialog: accept it (declining disables the import permanently for that project).
 
 ### New project on an installed server
 

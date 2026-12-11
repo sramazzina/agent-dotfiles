@@ -232,6 +232,22 @@ add_import() {
   fi
 }
 
+# Rewrite legacy "@~/.agent-dotfiles/" imports in <file> to "@~/.dotfiles/", dropping resulting duplicates. Honors DRY_RUN.
+rewrite_legacy_imports() {
+  local file="$1" tmp
+  [ -f "$file" ] || return 0
+  grep -q '^@~/\.agent-dotfiles/' "$file" || return 0
+  if [ "$DRY_RUN" = 0 ]; then
+    tmp="$(mktemp "$file.XXXXXX")" || { log "failed: $file (rewrite)"; FAILED=1; return 0; }
+    { awk '
+      /^@~\/\.agent-dotfiles\// { sub(/^@~\/\.agent-dotfiles\//, "@~/.dotfiles/") }
+      /^@~\/\.dotfiles\// { if (seen[$0]++) next }
+      { print }
+    ' "$file" > "$tmp" && mv "$tmp" "$file"; } || { rm -f "$tmp"; log "failed: $file (rewrite)"; FAILED=1; return 0; }
+  fi
+  log "changed: $file (legacy imports)"
+}
+
 # Opt one project into the dev profile: CLAUDE.local.md imports + repo-local git exclude. Never commits.
 enable_dev() {
   local dir="$1" file excl lang f available="" seen=""
@@ -250,6 +266,7 @@ enable_dev() {
     fi
   done
   file="$dir/CLAUDE.local.md"
+  rewrite_legacy_imports "$file"
   add_import "$file" '@~/.claude/profiles/dev.md'
   for lang in ${LANGS[@]+"${LANGS[@]}"}; do
     case " $seen " in *" $lang "*) continue ;; esac
