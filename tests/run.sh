@@ -7,6 +7,19 @@ failed=0
 # Guard: no test may modify the repo's shell files (env tests link ~/.zshrc to them).
 guard() { sha256sum shell/zsh/.zshrc shell/zsh/themes/robbyrussell.zsh-theme 2>/dev/null; }
 guard_ref="$(guard)"
+# Guard: no test may write to the developer's real XDG dirs (HOME is a temp dir inside tests, XDG_* is not).
+# Read-only snapshot, taken here before any test switches HOME: name/mtime/size down to depth 2 of the
+# config dirs that the installer and tests can create. Only these dirs are tracked, which reduces false
+# failures from background writers, but does not remove them: a running nvim (vim.pack writes
+# nvim-pack-lock.json) or opencode (package.json/node_modules in ~/.config/opencode) can still trip it; the
+# printed diff shows the cause. Sorted as a whole: find's order is not stable.
+xdg_guard() {
+  local sub
+  for sub in nvim uv glow opencode claude lazygit lazydocker; do
+    find "${XDG_CONFIG_HOME:-$HOME/.config}/$sub" -maxdepth 2 -printf '%p %T@ %s\n' 2>/dev/null
+  done | LC_ALL=C sort
+}
+xdg_ref="$(xdg_guard)"
 log="$(mktemp)"
 for f in tests/test_*.sh; do
   [ -e "$f" ] || continue
@@ -18,6 +31,11 @@ for f in tests/test_*.sh; do
     rc=$?
     if [ "$(guard)" != "$guard_ref" ]; then
       echo "FAIL $t (modified the repo shell files; restore them with git checkout)"; failed=1; guard_ref="$(guard)"
+    fi
+    if [ "$(xdg_guard)" != "$xdg_ref" ]; then
+      echo "FAIL $t (wrote to the real XDG dirs; diff:)"
+      diff <(printf '%s\n' "$xdg_ref") <(xdg_guard) | sed 's/^/    /' || true
+      failed=1; xdg_ref="$(xdg_guard)"
     fi
     if [ "$rc" -eq 0 ]; then
       echo "PASS $t"

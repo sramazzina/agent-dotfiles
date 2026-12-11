@@ -149,6 +149,7 @@ NVM
   mkdir -p "$HOME/.nvm/node/bin"
   printf '#!/bin/sh\n' > "$HOME/.nvm/node/bin/tree-sitter"; chmod +x "$HOME/.nvm/node/bin/tree-sitter"
   make_shell_ok
+  mkdir -p "$HOME/.config/nvim"   # an existing nvim config dir is ok; its absence is what nvim_config seeds
   local t
   for t in nvim lazygit lazydocker procs glow; do
     printf '#!/bin/sh\n' > "$TEST_HOME/bin/$t"; chmod +x "$TEST_HOME/bin/$t"

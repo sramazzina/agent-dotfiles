@@ -101,7 +101,7 @@ test_mcp_invalid_manifest_fails() {
   (cd "$REPO_ROOT" && tar --exclude=.git -cf - .) | tar -xf - -C "$copy"
   head -c 20 "$REPO_ROOT/mcp/servers.json" > "$copy/mcp/servers.json"
   set +e
-  OUT="$(env PATH="$TEST_HOME/bin:$PATH" CONTEXT7_API_KEY=dummy "$copy/install.sh" 2>&1)"
+  OUT="$(env PATH="$TEST_HOME/bin:$PATH" CONTEXT7_API_KEY=dummy "$copy/install.sh" --only agents 2>&1)"
   RC=$?
   set -e
   assert_eq 1 "$RC" "exit"

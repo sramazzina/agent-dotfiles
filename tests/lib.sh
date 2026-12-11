@@ -6,6 +6,8 @@ fail() { echo "  ASSERT: $*" >&2; return 1; }
 setup_home() {
   # never let the host token reach shims or logs; tests that need one set it inline
   unset GITHUB_TOKEN
+  # XDG_* from the developer's shell would point tool state at the real config dirs; unset means $HOME/.config etc.
+  unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_BIN_HOME
   TEST_HOME="$(mktemp -d)"
   export HOME="$TEST_HOME" TEST_HOME
   echo '{}' > "$HOME/.claude.json"
@@ -29,9 +31,17 @@ run_install() {
   # Existing suites test the agents component only; INSTALL_ALL=1 runs the full install.
   local only=(--only agents) a
   [ "${INSTALL_ALL:-}" = 1 ] && only=()
+  local safe=0
   for a in "$@"; do
     case "$a" in --only|--enable-dev) only=() ;; esac
+    case "$a" in --only|--check|--dry-run|--enable-dev) safe=1 ;; esac
   done
+  # A full install on the host PATH would run the real installers (network) against the test home.
+  # ALLOW_FULL_INSTALL=1 is for a test that proves the install stops before any installer runs.
+  if [ ${#only[@]} -eq 0 ] && [ "$safe" = 0 ] && [ "${ALLOW_FULL_INSTALL:-}" != 1 ]; then
+    fail "run_install: refusing a full install on the host PATH; pass --only/--check/--dry-run, use run_install_clean_path (or a test-local clean-PATH runner like run_full_clean), or set ALLOW_FULL_INSTALL=1 only when a gate stops the run first"
+    return 1
+  fi
   set +e
   OUT="$(env PATH="$TEST_HOME/bin:$PATH" "${env_key[@]}" "$REPO_ROOT/install.sh" ${only[@]+"${only[@]}"} "$@" 2>&1)"
   RC=$?
