@@ -109,7 +109,7 @@ test_enable_dev_crlf_import_detected() {
   assert_eq "1" "$(tr -d '\r' < "$TEST_HOME/proj/CLAUDE.local.md" | grep -cxF "$IMPORT")" "import lines"
 }
 
-LANG_JAVA='@~/.agent-dotfiles/languages/java.md'
+LANG_JAVA='@~/.dotfiles/languages/java.md'
 
 test_enable_dev_lang_creates_both_lines() {
   setup_home

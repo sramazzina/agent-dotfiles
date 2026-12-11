@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# agent-dotfiles installer. Idempotent. Components: env (Linux environment) and agents (Claude Code adapter).
+# dotfiles installer. Idempotent. Components: env (Linux environment) and agents (Claude Code adapter).
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$(readlink -f "$0")")" && pwd -P)"

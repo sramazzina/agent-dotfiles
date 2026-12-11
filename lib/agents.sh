@@ -21,7 +21,7 @@ check_prerequisites() {
 
 link_all() {
   local f d name
-  link_to "$HOME/.agent-dotfiles" "$REPO_ROOT"
+  link_to "$HOME/.dotfiles" "$REPO_ROOT"
   link_to "$HOME/.claude/CLAUDE.md" "$REPO_ROOT/agents/claude/CLAUDE.md"
   link_to "$HOME/.claude/profiles/dev.md" "$REPO_ROOT/agents/claude/dev.md"
   for d in "$REPO_ROOT"/skills/*/; do
@@ -29,6 +29,13 @@ link_all() {
     name="$(basename "$d")"
     link_to "$HOME/.claude/skills/$name" "$REPO_ROOT/skills/$name"
   done
+}
+
+# Report (never touch) a leftover legacy anchor from before the rename.
+check_legacy_anchor() {
+  if [ -e "$HOME/.agent-dotfiles" ] || [ -L "$HOME/.agent-dotfiles" ]; then
+    log "drift: legacy anchor $HOME/.agent-dotfiles (migrate to ~/.dotfiles)"
+  fi
 }
 
 # Report (never delete) links into this clone whose source no longer exists.
@@ -247,7 +254,7 @@ enable_dev() {
   for lang in ${LANGS[@]+"${LANGS[@]}"}; do
     case " $seen " in *" $lang "*) continue ;; esac
     seen="$seen $lang"
-    add_import "$file" "@~/.agent-dotfiles/languages/$lang.md"
+    add_import "$file" "@~/.dotfiles/languages/$lang.md"
   done
 
   if git -C "$dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
@@ -276,6 +283,7 @@ enable_dev() {
 agents_main() {
   check_prerequisites
   link_all
+  check_legacy_anchor
   scan_stale
   merge_settings
   register_mcp

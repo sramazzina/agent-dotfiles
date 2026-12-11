@@ -1,9 +1,9 @@
 # Shared helpers for install.sh components. Sourced, not executed.
 # Expects REPO_ROOT, DRY_RUN and FAILED to be set by install.sh.
 
-# AGENT_DOTFILES_TS overrides the backup timestamp (tests only).
-BACKUP_TS="${AGENT_DOTFILES_TS:-$(date +%Y%m%d-%H%M%S)}"
-BACKUP_DIR="$HOME/.agent-dotfiles-backups/$BACKUP_TS"
+# DOTFILES_TS overrides the backup timestamp (tests only).
+BACKUP_TS="${DOTFILES_TS:-$(date +%Y%m%d-%H%M%S)}"
+BACKUP_DIR="$HOME/.dotfiles-backups/$BACKUP_TS"
 BACKUP_READY=0
 
 CHECK_OK=0
@@ -108,7 +108,7 @@ link_to() {
     log "unchanged: $target"
     return 0
   fi
-  # Never back up the clone itself (or anything inside it), e.g. a clone living at ~/.agent-dotfiles.
+  # Never back up the clone itself (or anything inside it), e.g. a clone living at ~/.dotfiles.
   if [ ! -L "$target" ] && [ -e "$target" ]; then
     case "$(readlink -f "$target")" in
       "$REPO_ROOT"|"$REPO_ROOT"/*) log "unchanged: $target"; return 0 ;;

@@ -93,7 +93,7 @@ test_local_bin_foreign_entries_left_alone() {
   [ ! -L "$HOME/.local/bin/bat" ] || fail "bat became a link"
   assert_eq "/somewhere/else" "$(readlink "$HOME/.local/bin/fd")" "foreign link untouched"
   assert_contains "$OUT" "unchanged: local_bin_links" "nothing to do"
-  assert_eq "0" "$(ls "$HOME"/.agent-dotfiles-backups 2>/dev/null | wc -l)" "no backup of the foreign entries"
+  assert_eq "0" "$(ls "$HOME"/.dotfiles-backups 2>/dev/null | wc -l)" "no backup of the foreign entries"
   SHIM_INSTALLED="$(all_pkgs)" run_install_clean_path --check
   assert_contains "$OUT" "ok: local_bin_links" "check: ok"
 }
