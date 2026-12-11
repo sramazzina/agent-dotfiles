@@ -54,7 +54,7 @@ ZSH_THEME="robbyrussell"
 # HYPHEN_INSENSITIVE="true"
 
 # Uncomment one of the following lines to change the auto-update behavior
-# zstyle ':omz:update' mode disabled  # disable automatic updates
+zstyle ':omz:update' mode disabled  # disable automatic updates (dotfiles update check below replaces it)
 # zstyle ':omz:update' mode auto      # update automatically without asking
 # zstyle ':omz:update' mode reminder  # just remind me to update when it's time
 
@@ -176,6 +176,9 @@ export NVM_DIR="$HOME/.nvm"
 
 # Load installation specific exports
 load_exports
+
+# Propose dotfiles and tool updates (interactive shells only; opt out with DOTFILES_UPDATE=off)
+source "${${(%):-%x}:A:h}/update-check.zsh"
 
 # THIS MUST BE AT THE END OF THE FILE FOR SDKMAN TO WORK!!!
 export SDKMAN_DIR="$HOME/.sdkman"

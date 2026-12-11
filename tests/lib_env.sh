@@ -1,7 +1,7 @@
 # Env-component test helpers. Sourced by env tests after tests/lib.sh and setup_home.
 # Shims record "<name> <args>" in $TEST_HOME/calls.log and never touch the real system.
 # Knobs (exported before run_install): SHIM_UNAME (default x86_64), SHIM_INSTALLED (space list,
-# dpkg-query), SHIM_CURL_BODY/SHIM_CURL_MATCH (curl installer text, optional URL substring filter), SHIM_CURL_API_BODY (JSON for api.github.com URLs), SHIM_CURL_MAP (URL-regex<TAB>fixture-path file; unmapped URLs exit 22), SHIM_NO_UNIVERSE (1: apt-cache policy shows no universe), SHIM_APT_BIG (1: apt-cache policy prints 400 KB after the universe line), SHIM_FAIL (space list of shim names that exit 1), SHIM_LOGIN_SHELL (shell field of the getent shim, default /usr/bin/zsh).
+# dpkg-query), SHIM_CURL_BODY/SHIM_CURL_MATCH (curl installer text, optional URL substring filter), SHIM_CURL_API_BODY (JSON for api.github.com URLs), SHIM_CURL_MAP (URL-regex<TAB>fixture-path file; unmapped URLs exit 22), SHIM_NO_UNIVERSE (1: apt-cache policy shows no universe), SHIM_APT_UPGRADABLE (count of "upgradable from" lines printed by `apt list --upgradable`, default 0), SHIM_APT_BIG (1: apt-cache policy prints 400 KB after the universe line), SHIM_FAIL (space list of shim names that exit 1), SHIM_LOGIN_SHELL (shell field of the getent shim, default /usr/bin/zsh).
 
 setup_env_shims() {
   local name
@@ -9,7 +9,7 @@ setup_env_shims() {
   # Hermetic apt locations (the real /etc/apt is never read or written)
   export APT_SOURCES_DIR="$TEST_HOME/apt/sources.list.d" APT_KEYRINGS_DIR="$TEST_HOME/apt/keyrings"
   mkdir -p "$APT_SOURCES_DIR" "$APT_KEYRINGS_DIR"
-  for name in sudo apt-get apt-cache dpkg-query add-apt-repository curl git chsh getent uname usermod gpg; do
+  for name in sudo apt apt-get apt-cache dpkg-query add-apt-repository curl git chsh getent uname usermod gpg; do
     cat > "$TEST_HOME/bin/$name" <<SHIM
 #!/usr/bin/env bash
 echo "$name \$*" >> "$TEST_HOME/calls.log"
@@ -55,6 +55,10 @@ case "$name" in
     echo "user:x:1000:1000::/home/user:\${SHIM_LOGIN_SHELL:-/usr/bin/zsh}" ;;
   uname)
     if [ "\${1:-}" = "-m" ]; then echo "\${SHIM_UNAME:-x86_64}"; else exec /usr/bin/uname "\$@"; fi ;;
+  apt)
+    # \`apt list --upgradable\`: a header, then SHIM_APT_UPGRADABLE package lines
+    echo "Listing..."
+    n=0; while [ "\$n" -lt "\${SHIM_APT_UPGRADABLE:-0}" ]; do n=\$((n + 1)); echo "pkg\$n/noble-updates 2.0 amd64 [upgradable from: 1.0]"; done ;;
   apt-cache)
     # \`apt-cache policy\` lists the universe component unless SHIM_NO_UNIVERSE=1
     [ "\${SHIM_NO_UNIVERSE:-}" = 1 ] || echo "        500 http://archive.ubuntu.com/ubuntu noble/universe amd64 Packages"
@@ -279,3 +283,57 @@ chmod +x "$HOME/.local/bin/uv"; : > "$HOME/.local/bin/uvx"; chmod +x "$HOME/.loc
   } > "$map"
   export SHIM_CURL_MAP="$map"
 }
+
+# --- update-check helpers (used by tests/test_updates*.sh) ---
+
+upd_ready() {
+  setup_home; setup_env_shims; write_os_release ubuntu debian noble
+  unset XDG_CACHE_HOME SHIM_FAIL SHIM_APT_UPGRADABLE
+  : > "$APT_SOURCES_DIR/github-cli.list"
+  make_tools_ok
+  rm -f "$TEST_HOME/bin/lazygit" "$TEST_HOME/bin/lazydocker" "$TEST_HOME/bin/procs"
+  export TMPDIR="$TEST_HOME/tmp"; mkdir -p "$TMPDIR"
+  FX="$TEST_HOME/fx"; mkdir -p "$FX"
+  export SHIM_CURL_MAP="$FX/map"; : > "$SHIM_CURL_MAP"
+  CACHE="$HOME/.cache/dotfiles"
+}
+
+# run_upd <install.sh args>: no --only (the update modes refuse it); PATH is the shims plus a copy of
+# /usr/bin without the tools under test.
+run_upd() {
+  local sb="$TEST_HOME/cleanbin" n
+  mkdir -p "$sb"
+  ln -s /usr/bin/* "$sb"/ 2>/dev/null || true
+  if [ ! -L /bin ]; then ln -s /bin/* "$sb"/ 2>/dev/null || true; fi
+  for n in $HIDDEN_CMDS; do rm -f "$sb/$n"; done
+  set +e
+  # shellcheck disable=SC2034 # OUT and RC are read by the tests that call this helper
+  OUT="$(env PATH="$TEST_HOME/bin:$sb" CONTEXT7_API_KEY=dummy "${UPD_INSTALL:-$REPO_ROOT/install.sh}" "$@" 2>&1)"
+  # shellcheck disable=SC2034 # read by the calling tests
+  RC=$?
+  set -e
+}
+calls() { cat "$TEST_HOME/calls.log"; }
+
+# shim_bin <name> <stdout text>: an installed tool that prints <text> for any arguments.
+shim_bin() {
+  printf '#!/bin/sh\necho "%s"\n' "$2" > "$TEST_HOME/bin/$1"; chmod +x "$TEST_HOME/bin/$1"
+}
+
+# upd_release <tool> <repo> <tag> <asset name>: release JSON with one asset (the binary prints "<tool>-new").
+upd_release() {
+  local tool="$1" repo="$2" tag="$3" name="$4" dir="$FX/$1-d"
+  mkdir -p "$dir"
+  printf '#!/bin/sh\necho %s-new\n' "$tool" > "$dir/$tool"; chmod +x "$dir/$tool"
+  case "$name" in
+    *.zip) (cd "$dir" && zip -q "$FX/$name" "$tool") ;;
+    *) tar -czf "$FX/$name" -C "$dir" "$tool" ;;
+  esac
+  printf '{"tag_name":"%s","assets":[{"name":"%s","browser_download_url":"https://github.com/%s/releases/download/%s/%s"}]}\n' \
+    "$tag" "$name" "$repo" "$tag" "$name" > "$FX/$tool.json"
+  printf '%s\t%s\n' "download/$tag/${name//./\\.}\$" "$FX/$name" >> "$SHIM_CURL_MAP"
+  printf '%s\t%s\n' "api\\.github\\.com/repos/$repo/releases/latest\$" "$FX/$tool.json" >> "$SHIM_CURL_MAP"
+}
+upd_lazygit() { upd_release lazygit jesseduffield/lazygit "$1" "lazygit_${1#v}_linux_x86_64.tar.gz"; }
+upd_lazydocker() { upd_release lazydocker jesseduffield/lazydocker "$1" "lazydocker_${1#v}_Linux_x86_64.tar.gz"; }
+upd_procs() { upd_release procs dalance/procs "$1" "procs-$1-x86_64-linux.zip"; }

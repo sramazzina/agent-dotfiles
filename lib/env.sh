@@ -51,6 +51,17 @@ env_sudo() {
   sudo "$@"
 }
 
+# Check mode: an installed step that defines <id>_outdated gets a detail line when a newer version exists.
+# Not counted and no effect on the exit code. A failing or "skip ..." _outdated prints nothing.
+env_step_outdated() {
+  local id="$1" out
+  [ "$2" = ok ] && declare -F "${id}_outdated" >/dev/null || return 0
+  out="$("${id}_outdated")" || return 0
+  out="${out%%$'\n'*}"
+  case "$out" in ""|skip|"skip "*) return 0 ;; esac
+  printf 'outdated: %s (%s)\n' "$id" "$out"
+}
+
 # Run one step. A step <id> defines:
 #   <id>_status  prints "ok|missing|drift|skipped" ("skipped" = not applicable on this machine: logged as
 #                "skipped: <id>" in a real run or dry-run, counted as skipped in check mode) optionally followed by a detail (first word = status,
@@ -66,6 +77,7 @@ env_step() {
   [ "$out" = "$status" ] || detail="${out#* }"
   if [ "$CHECK" = 1 ]; then
     report_status "$status" "$id" "$detail" || { FAILED=1; }
+    env_step_outdated "$id" "$status"
     return 0
   fi
   case "$status" in
@@ -335,6 +347,69 @@ zsh_plugins_apply() {
   mkdir -p "$dir" || return 1
   for name in $(zsh_plugins_missing); do
     git clone --depth 1 "https://github.com/zsh-users/$name" "$dir/$name" || return 1
+  done
+}
+
+# --- git clones: update check helpers ---
+
+# git_behind <dir>: fetches, then prints how many commits the upstream has that HEAD lacks.
+# Returns 1 when the fetch or the count fails (no network, no upstream, not a git checkout).
+git_behind() {
+  local n
+  # low-speed limit: a stalled https fetch aborts after 30 s instead of holding the check lock
+  git -C "$1" -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 fetch -q || return 1
+  n="$(git -C "$1" rev-list --count 'HEAD..@{u}')" || return 1
+  printf '%s\n' "${n:-0}"
+}
+
+# git_ahead <dir>: prints how many local commits the upstream lacks. Does not fetch: call git_behind first.
+git_ahead() {
+  local n
+  n="$(git -C "$1" rev-list --count '@{u}..HEAD')" || return 1
+  printf '%s\n' "${n:-0}"
+}
+
+# Prints "<N> commits" when the clone in <dir> is behind its upstream, "skip diverged" when it also has local
+# commits (--ff-only would fail), nothing when it is current.
+git_clone_outdated() {
+  local n a
+  n="$(git_behind "$1")" || return 1
+  if [ "$n" -gt 0 ]; then
+    a="$(git_ahead "$1")" || return 1
+    if [ "$a" -gt 0 ]; then printf 'skip diverged\n'; return 0; fi
+    printf '%s commits\n' "$n"
+  fi
+  return 0
+}
+
+oh_my_zsh_outdated() { git_clone_outdated "$HOME/.oh-my-zsh"; }
+
+oh_my_zsh_upgrade() { git -C "$HOME/.oh-my-zsh" pull --ff-only -q; }
+
+# Prints "<plugin> <N> commits" for every plugin clone that is behind, joined by ", ". Diverged clones are
+# left out; when only diverged clones are behind it prints "skip diverged (<plugin>, ...)".
+zsh_plugins_outdated() {
+  local name dir out="" skipped="" d
+  dir="$(zsh_custom_dir)/plugins"
+  for name in "${ZSH_PLUGINS[@]}"; do
+    d="$(git_clone_outdated "$dir/$name")" || return 1
+    case "$d" in
+      "") ;;
+      skip*) skipped="${skipped:+$skipped, }$name" ;;
+      *) out="${out:+$out, }$name $d" ;;
+    esac
+  done
+  if [ -n "$out" ]; then printf '%s\n' "$out"
+  elif [ -n "$skipped" ]; then printf 'skip diverged (%s)\n' "$skipped"; fi
+  return 0
+}
+
+zsh_plugins_upgrade() {
+  local name dir n
+  dir="$(zsh_custom_dir)/plugins"
+  for name in "${ZSH_PLUGINS[@]}"; do
+    n="$(git_behind "$dir/$name")" || return 1
+    if [ "$n" -gt 0 ] && [ "$(git_ahead "$dir/$name")" = 0 ]; then git -C "$dir/$name" pull --ff-only -q || return 1; fi
   done
 }
 

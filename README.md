@@ -9,12 +9,14 @@ One command configures a whole Linux work environment: system packages, third-pa
 
 Windows is out of scope (issue #35).
 
+- [User manual](docs/user-manual.md): flags, update check, managed software, troubleshooting
+- Design (update check): [`docs/superpowers/specs/2026-12-11-update-check-design.md`](docs/superpowers/specs/2026-12-11-update-check-design.md)
 - Design (environment merge): [`docs/superpowers/specs/2026-12-03-dotfiles-merge-design.md`](docs/superpowers/specs/2026-12-03-dotfiles-merge-design.md)
 - Design (agents): [`docs/superpowers/specs/2026-11-23-agent-dotfiles-design.md`](docs/superpowers/specs/2026-11-23-agent-dotfiles-design.md)
 - Bootstrap handoff: [`HANDOFF-2026-11-23-bootstrap.md`](HANDOFF-2026-11-23-bootstrap.md)
 - Verification results: [`docs/verification.md`](docs/verification.md)
 
-## Bootstrap a fresh machine
+## Quick start
 
 ```bash
 sudo apt-get install -y git
@@ -22,125 +24,42 @@ git clone https://github.com/sramazzina/dotfiles.git ~/.dotfiles
 ~/.dotfiles/install.sh
 ```
 
-The clone goes to `~/.dotfiles` on purpose. This path is the anchor: every project that enables the dev profile imports rules with `@~/.dotfiles/...` in its `CLAUDE.local.md`, and the hook path in `~/.claude/settings.json` points there. A clone in another location also works: the installer creates the anchor as a symlink to it. If `~/.dotfiles` already exists and is not this clone (for example another dotfiles repo), the installer moves it to `~/.dotfiles-backups/<timestamp>/` and prints `backed-up:`. Move it away first if you want to keep it in place.
-
-During the run itself, `env` puts `~/.local/bin`, `~/.opencode/bin` and `~/.bun/bin` (and the bin directory of the nvm default Node) on `PATH`, so the tools it just installed are found by the later steps and by `agents`. For interactive use you still need a new login shell: the login shell is now zsh, and the repo `.zshrc` puts these directories on `PATH`. If the installer added you to the `docker` group, log out and in again.
-
-Other machines that cloned the old `agent-dotfiles` URL keep working through the GitHub redirect. Update `origin` anyway:
-
-```bash
-git -C ~/.dotfiles remote set-url origin https://github.com/sramazzina/dotfiles.git
-```
-
-## Supported platforms
-
-The `env` component targets Ubuntu 24.04-based systems: Ubuntu 24.04, Linux Mint 22, DGX OS 7. It needs `apt-get`, an `ID` or `ID_LIKE` of `debian` or `ubuntu` in `/etc/os-release`, and `x86_64` or `aarch64`. Older releases may lack packages (for example `eza` exists only in Ubuntu 24.04 or newer and Debian 13 or newer). The `universe` repository must be enabled; the installer enables it on Ubuntu-family systems with `add-apt-repository` (package `software-properties-common`, present on the desktop and server images of the target systems). On Debian proper the `apt_universe` item does not apply and is reported as `skipped`.
-
-On any other platform `env` stops with `unsupported platform: ...` and exit code 2. In a default run `agents` then does not start. `--only agents` skips the gate and keeps working on any system.
+The clone goes to `~/.dotfiles` on purpose: it is the anchor that project imports and the hook path in `~/.claude/settings.json` use. Everything else (flags, `--check` statuses, the automatic update check, the list of managed software, troubleshooting, migration from `~/.agent-dotfiles`) is in the [user manual](docs/user-manual.md).
 
 ## Components and flags
 
 ```
 install.sh                           # env, then agents
-install.sh --only agents             # agent configuration only (agent-only machines)
-install.sh --only env
+install.sh --only agents|env         # one component
 install.sh --dry-run                 # show what would change; combinable with --only
 install.sh --check                   # read-only alignment report; combinable with --only
+install.sh --check-updates           # look for newer versions, write the update cache
+install.sh --upgrade                 # upgrade the outdated components and the dotfiles checkout
 install.sh --enable-dev <dir> [--lang <lang>]...   # dev profile in one project
 install.sh --help
 ```
 
-- `--only agents|env` runs one component. `env` runs before `agents` because `agents` needs `claude`, `jq` and `gh`.
-- `--dry-run` prints each action prefixed `DRY-RUN ` and changes nothing. An `env` step that a real run would apply prints `DRY-RUN would apply: <step>`.
-- `--check` changes nothing and prints one line per item (see below).
-- `--enable-dev` cannot be combined with `--only` or `--check`. `--lang` needs `--enable-dev`.
-- Root work runs `sudo -v` lazily, just before the first step that needs root (a run with nothing to do as root never asks for a password). If sudo is unavailable, `env` fails loudly. The third-party user installers (Claude Code, herdr, hc, opencode, nvm, uv, bun, serena-agent) never run under sudo. `tools/install-nvim.sh` calls `sudo` by itself, so the neovim step may ask for the password separately.
-- A failing `env` step is reported, the other `env` steps still run, then `agents` runs. Exit code 1 if anything failed.
-- `GITHUB_TOKEN`, if set in the environment, is used for GitHub API calls (rate limit).
+`--check-updates` and `--upgrade` exclude every other option. An interactive zsh shell also runs the check in the background once a day and offers the upgrade (opt out with `DOTFILES_UPDATE=off`). The `env` component targets Ubuntu 24.04-based systems (Ubuntu 24.04, Linux Mint 22, DGX OS 7); on other platforms it stops with exit code 2, while `--only agents` works anywhere. Windows is out of scope (issue #35). Exit codes: `0` ok, `1` a failed item or (with `--check`) a machine that is not aligned, `2` usage error or platform refusal. See the [user manual](docs/user-manual.md) for all details.
 
-### Alignment check
+## Developer notes
 
-`install.sh --check` compares the machine with the desired state, for both components: apt packages and repositories, tools, oh-my-zsh, `.zshrc` link, login shell, and the agent items (links, settings merge, MCP servers). It never prints secret values. Each item has one status:
+### Packages and tools
 
-| Status | Meaning |
-|---|---|
-| `ok` | matches the repo |
-| `missing` | not installed or not linked (also: the package list is unreadable, there is no passwd entry for the user, or the key variable of an MCP server is unset) |
-| `drift` | present but different (for example `~/.zshrc` is a regular file, the login shell exists but is not zsh, `universe` is disabled, settings keys differ from the fragment) |
-| `skipped` | not applicable (for example `apt_universe` on Debian) or not attempted |
+`packages/apt.txt` lists the apt packages, one per line. The GitHub CLI and Docker use third-party apt repositories. One file per tool in `tools/`; the manual lists every tool and how it is installed and checked. Third-party scripts are used unpinned and run as the user, never under sudo; none edits shell rc files (the repo `.zshrc` has the needed lines). `tools/install-nvim.sh` is the exception: it uses `sudo` itself. Neovim is pinned: change `NVIM_VERSION` in `tools/neovim.sh` to bump it.
 
-The last lines are `check: N ok, N missing, N drift, N skipped` and `aligned` or `not aligned`. Exit codes: `0` aligned, `1` not aligned, `2` platform refusal.
+To add a tool: create `tools/<name>.sh` that defines `tool_<name>_status` (prints `ok`, `missing`, `drift` or `skipped`, optionally followed by a detail) and `tool_<name>_apply` (`-` in the name becomes `_`), then add `<name>` to `ENV_TOOLS` in `lib/env.sh`. Optional functions:
 
-Apt `nodejs` next to nvm is reported as `drift` and never removed by the installer. Remove it by hand (`sudo apt-get remove nodejs npm`) to get `aligned`. For neovim, `--check` compares the installed version with the pinned one (`ok`, `drift` or `missing`; no network). In `--check` the settings merge counts each differing key once, and no backup is made.
+- `tool_<name>_report_only`: marker; a `drift` is reported, never applied.
+- `tool_<name>_outdated`: update check. Prints nothing (current), one detail line (`0.44.1 -> 0.45.0`) or `skip <reason>`; returns non-zero when it cannot tell. It runs inside `$(...)`, so it must only print. Helpers: `gh_release_outdated`, `json_version_outdated`, `version_detail_outdated` in `lib/updates.sh`.
+- `tool_<name>_upgrade`: what `--upgrade` runs for an outdated tool (default: `_apply`).
+- `tool_<name>_always_upgrade`: marker, instead of `_outdated`: every `--upgrade` re-applies the tool. No tool uses it today.
+- `tool_<name>_notice`: prints one notice line or nothing; shown, never applied (apt and neovim use it).
 
-### Align an existing machine
+The full contract is the header of `lib/updates.sh`. GitHub release tools can use `gh_release_tool_apply` from `lib/github_release.sh`. `--check` and `--dry-run` reuse `_status`, so each item has one source of truth.
 
-1. `./install.sh --check`: see what is missing or drifted.
-2. Move secrets and per-machine exports out of the old `~/.zshrc` into `~/.config/exports/` (see Shell).
-3. `./install.sh`.
-4. `./install.sh --check`: expect `aligned`. Open a new login shell.
+### Shell
 
-Re-running is safe and quiet: a run on an aligned machine prints only `unchanged:` lines and changes nothing (neovim is pinned, so it is `unchanged` while the installed version matches). A report-only drift (apt `nodejs` next to nvm) prints `unchanged: tool_nvm (drift: apt nodejs also installed)` and is not fixed.
-
-### Migrate an existing machine to `~/.dotfiles`
-
-Run these steps back to back:
-
-0. `git -C ~/.agent-dotfiles pull`
-1. `~/.agent-dotfiles/install.sh`: transitional state. It creates the `~/.dotfiles` link to the clone, both paths work, and the legacy anchor is reported as drift.
-2. `~/.dotfiles/install.sh --enable-dev <project> --lang <lang>...` in each dev project. It rewrites `@~/.agent-dotfiles/` imports in `CLAUDE.local.md` to `@~/.dotfiles/` while both paths work, so project rules never stop loading.
-3. `rm ~/.dotfiles`, then `mv ~/.agent-dotfiles ~/.dotfiles`. The `~/.dotfiles` created in step 1 is a link to the clone, and `mv` fails while it exists. Check with `[ -L ~/.dotfiles ]` first.
-4. `~/.dotfiles/install.sh`: relinks `~/.claude/CLAUDE.md`, `~/.claude/profiles/dev.md`, the skills and `~/.zshrc` to the new real path. The legacy drift line disappears and `--check` shows `aligned`.
-
-There are two short gaps. After step 0 the pulled files import `@~/.dotfiles/...`, which does not exist until step 1. After step 3 the links point to the old path until step 4. In both gaps the global rules and the guard hook do not load. Run the steps back to back. Start a new Claude session only after step 4, and open a new login shell because `~/.zshrc` was relinked. The installer never moves, deletes or relinks `~/.agent-dotfiles` itself.
-
-## Packages
-
-`packages/apt.txt` lists one package per line (comments allowed):
-
-`git jq zip unzip python3 fzf zsh ncdu duf ripgrep fd-find bat ranger zoxide eza glances iotop lsof rsync curl`
-
-Only the missing ones are installed, in one `apt-get install -y` (non-interactive). `unzip` is there because the bun installer needs it. After the install the installer links `~/.local/bin/bat` to `batcat` and `~/.local/bin/fd` to `fdfind` when the target exists and the link name is free. An existing `~/.local/bin/bat` or `fd` that is a regular file, or a link to something else, is never replaced.
-
-To add a package: add a line to `packages/apt.txt` and run `install.sh`.
-
-### Third-party apt repositories
-
-- GitHub CLI (`gh`): official GitHub apt repo (Ubuntu's `gh` is old). Keyring in `/etc/apt/keyrings`, source in `/etc/apt/sources.list.d/`.
-- Docker: installed only if `docker` is missing from `PATH`. Official Docker repo; packages `docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin`. The user is added to the `docker` group (log out and in again). An existing Docker is never touched.
-
-On Mint and DGX OS the sources use `UBUNTU_CODENAME` from `/etc/os-release`.
-
-## Tools
-
-One file per tool in `tools/`. They are installed only when missing, except neovim, which is also reinstalled when its version differs from the pin. The third-party user installers run as the user and never under sudo; none edit shell rc files (the repo `.zshrc` has the needed lines). `tools/install-nvim.sh` is the exception: it uses `sudo` itself to install into the system.
-
-| Tool | Detected by | Installed with |
-|---|---|---|
-| Claude Code | `~/.local/bin/claude` | official installer script |
-| herdr | `~/.local/bin/herdr` | official installer script |
-| herdr core (`hc`) | `~/.local/bin/herdr-core` | official installer script |
-| opencode | `~/.opencode/bin/opencode` | official installer script (`--no-modify-path`) |
-| uv | `~/.local/bin/uv` | official installer script (`UV_NO_MODIFY_PATH=1`) |
-| serena | `~/.local/bin/serena` and `serena-hooks` | `uv tool install --python 3.13 --prerelease allow serena-agent` (right after uv; the `agents` component needs both commands) |
-| bun | `~/.bun/bin/bun` | official installer script |
-| nvm + Node LTS | `~/.nvm/nvm.sh` | official nvm script (latest release resolved at install time, `PROFILE=/dev/null`), then `nvm install --lts` |
-| neovim | `nvim --version` equals the pinned version (`NVIM_VERSION` in `tools/neovim.sh`, now `0.12.7`) | `tools/install-nvim.sh -v <pinned> --remove-apt` (removes the apt package). Another version is reported as `drift` and fixed. To bump neovim, edit `NVIM_VERSION` in `tools/neovim.sh` |
-| lazygit, lazydocker, procs | `~/.local/bin/<name>` or on `PATH` | GitHub release asset for the architecture, into `~/.local/bin`; checksum verified when the release publishes one |
-
-Third-party scripts are used unpinned (latest) and rely on their own checksum checks.
-
-To add a tool: create `tools/<name>.sh` that defines `tool_<name>_status` (prints `ok`, `missing`, `drift` or `skipped`, optionally followed by a detail) and `tool_<name>_apply` (`-` in the name becomes `_`), then add `<name>` to `ENV_TOOLS` in `lib/env.sh`. Optional marker function: `tool_<name>_report_only` (a `drift` is reported, never applied). GitHub release tools can use `gh_release_tool_apply` from `lib/github_release.sh`. `--check` and `--dry-run` reuse `_status`, so each item has one source of truth.
-
-## Shell
-
-- `shell/zsh/.zshrc` and `shell/zsh/themes/robbyrussell.zsh-theme` are the sources.
-- oh-my-zsh is installed unattended if `~/.oh-my-zsh` is missing, with the plugins `zsh-autosuggestions` and `zsh-syntax-highlighting`. The theme is symlinked into `$ZSH_CUSTOM/themes/`.
-- `~/.zshrc` becomes a symlink to the repo file. The old file is backed up under `~/.dotfiles-backups/<timestamp>/`. The installer then prints the names (never the values) of variables the old file exported and the new one does not set: `note: move to ~/.config/exports/: ...`. It parses the old file statically and never sources it.
-- If the login shell is not zsh, the installer runs `sudo chsh -s "$(command -v zsh)" "$USER"` (`--check` reports `drift` for an existing user with another shell).
-- The repo `.zshrc` puts `~/.local/bin` and `~/.opencode/bin` on `PATH`, initialises nvm, keeps the guarded bun and sdkman lines, and loads `~/.config/exports/` through `load_exports`.
-
-Secrets and per-machine values (API keys, hosts) belong in `~/.config/exports/`, never in this repo. The installer does not manage the content of that directory.
+`shell/zsh/.zshrc`, `shell/zsh/update-check.zsh` and `shell/zsh/themes/robbyrussell.zsh-theme` are the sources. `~/.zshrc` is a symlink to the repo file; an old file is backed up under `~/.dotfiles-backups/<timestamp>/`. oh-my-zsh's own updater is disabled in `.zshrc`: the update check replaces it. Secrets and per-machine values belong in `~/.config/exports/`, never in this repo.
 
 ## Rule layers
 
@@ -165,12 +84,12 @@ mcp/servers.json       neutral MCP manifest (secrets referenced by env-var name 
 agents/claude/         Claude entry files + settings.fragment.json
 agents/{opencode,pi,goose}/NOTES.md   notes for future adapters
 install.sh             entry point (components, flags)
-lib/                   common.sh, env.sh, agents.sh, github_release.sh
+lib/                   common.sh, env.sh, agents.sh, github_release.sh, updates.sh
 packages/apt.txt       apt package list
 tools/                 one file per tool (+ install-nvim.sh)
-shell/zsh/             .zshrc and oh-my-zsh theme
+shell/zsh/             .zshrc, update-check.zsh and oh-my-zsh theme
 tests/                 installer tests
-docs/                  specs, plans, verification, handoffs
+docs/                  user manual, specs, plans, verification, handoffs
 ```
 
 ## Agents component

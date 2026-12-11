@@ -6,9 +6,9 @@
 gh_latest_release_json() {
   local url="https://api.github.com/repos/$1/releases/latest"
   if [ -n "${GITHUB_TOKEN:-}" ]; then
-    curl -fsSL -H @<(printf 'Authorization: Bearer %s' "$GITHUB_TOKEN") "$url"
+    curl -fsSL --max-time 30 -H @<(printf 'Authorization: Bearer %s' "$GITHUB_TOKEN") "$url"
   else
-    curl -fsSL "$url"
+    curl -fsSL --max-time 30 "$url"
   fi
 }
 

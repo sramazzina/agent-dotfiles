@@ -12,3 +12,10 @@ tool_lazydocker_apply() {
   gh_release_tool_apply lazydocker jesseduffield/lazydocker \
     '^lazydocker_.*_Linux_x86_64\.tar\.gz$' '^lazydocker_.*_Linux_arm64\.tar\.gz$' '^checksums\.txt$'
 }
+
+tool_lazydocker_outdated() {
+  # `lazydocker --version` prints "Version: 0.24.1" on its first line
+  local out
+  out="$(lazydocker --version 2>/dev/null)" || return 1
+  gh_release_outdated jesseduffield/lazydocker "$out"
+}

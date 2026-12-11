@@ -12,3 +12,10 @@ tool_procs_apply() {
   gh_release_tool_apply procs dalance/procs \
     '^procs-v.*-x86_64-linux\.zip$' '^procs-v.*-aarch64-linux\.zip$' ''
 }
+
+tool_procs_outdated() {
+  # `procs --version` prints "procs 0.14.12"
+  local out
+  out="$(procs --version 2>/dev/null)" || return 1
+  gh_release_outdated dalance/procs "$out"
+}
