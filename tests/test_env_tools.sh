@@ -170,6 +170,34 @@ printf "nvm() { echo \"nvm-cmd: \$*\" >> \"%s/calls.log\"; if [ \"\$1 \$2\" = \"
   assert_contains "$OUT" "changed: tool_nvm" "nvm changed"
 }
 
+test_nvm_apply_creates_nvm_dir_before_installer() {
+  # Real nvm installer refuses when NVM_DIR is set (the repo .zshrc exports it) but the directory is absent.
+  env_ready ubuntu debian noble; make_tools_ok
+  rm -rf "$HOME/.nvm"
+  local body
+  body='if [ -n "${NVM_DIR:-}" ] && [ ! -d "$NVM_DIR" ]; then echo "You have \$NVM_DIR set to \"$NVM_DIR\", but that directory does not exist." >&2; exit 1; fi
+echo "nvm-dir-present" >> "'"$TEST_HOME"'/calls.log"
+printf "nvm() { if [ \"\$1 \$2\" = \"version lts/*\" ]; then echo v20.18.0; fi; }\n" > "$NVM_DIR/nvm.sh"'
+  NVM_DIR="$HOME/.nvm" SHIM_CURL_API_BODY='{"tag_name":"v9.9.9"}' SHIM_CURL_MATCH=nvm-sh SHIM_CURL_BODY="$body" run_tools
+  assert_contains "$(calls)" "nvm-dir-present" "installer ran with NVM_DIR present"
+  assert_contains "$OUT" "changed: tool_nvm" "nvm changed"
+}
+
+test_nvm_apply_pins_install_dir_when_xdg_set() {
+  # Real installer installs to $NVM_DIR, else $XDG_CONFIG_HOME/nvm, else ~/.nvm; status only looks at ~/.nvm.
+  env_ready ubuntu debian noble; make_tools_ok
+  rm -rf "$HOME/.nvm"
+  unset NVM_DIR
+  export XDG_CONFIG_HOME="$HOME/.config"
+  local body
+  body='d="${NVM_DIR:-${XDG_CONFIG_HOME:+$XDG_CONFIG_HOME/nvm}}"; d="${d:-$HOME/.nvm}"
+mkdir -p "$d"
+printf "nvm() { if [ \"\$1 \$2\" = \"version lts/*\" ]; then echo v20.18.0; fi; }\n" > "$d/nvm.sh"'
+  SHIM_CURL_API_BODY='{"tag_name":"v9.9.9"}' SHIM_CURL_MATCH=nvm-sh SHIM_CURL_BODY="$body" run_tools
+  [ -r "$HOME/.nvm/nvm.sh" ] || fail "nvm not installed in ~/.nvm despite XDG_CONFIG_HOME"
+  assert_contains "$OUT" "changed: tool_nvm" "nvm changed"
+}
+
 test_install_nvim_english() {
   local n; n="$(grep -c -E 'Installa|versione|manca|Scarico' "$REPO_ROOT/tools/install-nvim.sh" || true)"
   assert_eq 0 "$n" "italian words"
