@@ -3,18 +3,19 @@
 #   x86_64: glow_<ver>_Linux_x86_64.tar.gz   aarch64: glow_<ver>_Linux_arm64.tar.gz
 #   (also Linux_arm and Linux_i386, which must not match; the archive holds glow_<ver>_Linux_<arch>/glow)
 #   Checksums: asset "checksums.txt", lines "<sha256>  <asset name>".
-# A snap install (/snap/bin/glow) is drift, reported only: the snap is never removed (no sudo, no snap).
+# Only ~/.local/bin/glow (the release) counts as ok. Any other glow on PATH is drift, reported only and never
+# removed (no sudo, no snap, no apt): "drift snap install (<path>)" for the snap, "drift system install (<path>)"
+# for any other (apt builds print "version unknown", so the update check could not read them).
 # GLOW_SNAP_DIR (default /snap/bin) is the snap bin dir; tests point it elsewhere.
 
-# ok: ~/.local/bin/glow is executable, or a glow outside the snap dir is on PATH. drift: the only glow
-# is the snap one. missing: no glow.
+# ok: ~/.local/bin/glow is executable. drift: another glow is on PATH (snap or system). missing: no glow.
 tool_glow_status() {
   local p snapdir="${GLOW_SNAP_DIR:-/snap/bin}"
   if [ -x "$HOME/.local/bin/glow" ]; then echo ok; return 0; fi
   p="$(command -v glow 2>/dev/null)" || { echo missing; return 0; }
   case "$p" in
     "$snapdir"/*|*/snap/*) echo "drift snap install ($p)" ;;
-    *) echo ok ;;
+    *) echo "drift system install ($p)" ;;
   esac
 }
 

@@ -151,9 +151,11 @@ NVM
   make_shell_ok
   mkdir -p "$HOME/.config/nvim"   # an existing nvim config dir is ok; its absence is what nvim_config seeds
   local t
-  for t in nvim lazygit lazydocker procs glow; do
+  for t in nvim lazygit lazydocker procs; do
     printf '#!/bin/sh\n' > "$TEST_HOME/bin/$t"; chmod +x "$TEST_HOME/bin/$t"
   done
+  # the release glow lives in ~/.local/bin (a glow elsewhere on PATH is drift)
+  printf '#!/bin/sh\n' > "$HOME/.local/bin/glow"; chmod +x "$HOME/.local/bin/glow"
   # nvim reports the pinned version, so tool_neovim is ok
   printf '#!/bin/sh\necho "NVIM v0.12.7"\n' > "$TEST_HOME/bin/nvim"
 }
@@ -324,7 +326,7 @@ upd_ready() {
   unset XDG_CACHE_HOME SHIM_FAIL SHIM_APT_UPGRADABLE
   : > "$APT_SOURCES_DIR/github-cli.list"
   make_tools_ok
-  rm -f "$TEST_HOME/bin/lazygit" "$TEST_HOME/bin/lazydocker" "$TEST_HOME/bin/procs" "$TEST_HOME/bin/glow" "$HOME/.nvm/node/bin/tree-sitter"
+  rm -f "$TEST_HOME/bin/lazygit" "$TEST_HOME/bin/lazydocker" "$TEST_HOME/bin/procs" "$HOME/.local/bin/glow" "$HOME/.nvm/node/bin/tree-sitter"
   export TMPDIR="$TEST_HOME/tmp"; mkdir -p "$TMPDIR"
   FX="$TEST_HOME/fx"; mkdir -p "$FX"
   export SHIM_CURL_MAP="$FX/map"; : > "$SHIM_CURL_MAP"
