@@ -1,4 +1,6 @@
-# opencode adapter notes (not implemented)
+# opencode adapter notes (partly implemented)
+
+Implemented: the global `AGENTS.md` link (`lib/agents.sh`, `link_all`). Not implemented: the dev profile through `instructions`, and the MCP translation.
 
 Facts from the design spec section 3, checked 2026-11-23. Re-verify before building.
 
@@ -9,7 +11,7 @@ Facts from the design spec section 3, checked 2026-11-23. Re-verify before build
 
 ## Requirements for an adapter
 
-- Create `~/.config/opencode/AGENTS.md` linking to the neutral `AGENTS.md`, or set `OPENCODE_DISABLE_CLAUDE_CODE_PROMPT=1`. Otherwise opencode falls back to `~/.claude/CLAUDE.md` and inherits Claude-only rules (model routing, Claude workflow skills).
+- Done: `install.sh --only agents` links `${XDG_CONFIG_HOME:-$HOME/.config}/opencode/AGENTS.md` to the neutral `AGENTS.md` (the clone's file; `~/.dotfiles/AGENTS.md` when installed from the anchor), so opencode no longer falls back to `~/.claude/CLAUDE.md` and does not inherit Claude-only rules (model routing, Claude workflow skills). An existing real file is backed up first; other files in that directory (for example `service.json`) are never touched. `--check` reports it like the other links. A running opencode reads the file at start: restart the service (`opencode service restart`) or the herdr-started opencode sessions to pick it up. An opencode-specific routing may come later.
 - Dev profile per project: add `profiles/dev.md` via `instructions` in the project's `opencode.json`.
 - MCP: translate `mcp/servers.json` (neutral) into opencode's format; apply the `agents.opencode` override block if one is added.
 
