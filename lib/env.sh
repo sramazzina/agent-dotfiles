@@ -129,7 +129,11 @@ apt_universe_status() {
     *ubuntu*) ;;
     *) echo "skipped not applicable (not Ubuntu-family)"; return 0 ;;
   esac
-  if apt-cache policy 2>/dev/null | grep -q '/universe'; then echo ok; else echo "drift universe disabled"; fi
+  # Capture first: `apt-cache policy | grep -q` makes apt-cache die of SIGPIPE when grep exits on the
+  # first match, and pipefail then turns that into "universe disabled" (#54).
+  local policy
+  policy="$(apt-cache policy 2>/dev/null || true)"
+  if grep -q '/universe' <<<"$policy"; then echo ok; else echo "drift universe disabled"; fi
 }
 
 apt_universe_apply() {

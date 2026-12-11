@@ -1,7 +1,7 @@
 # Env-component test helpers. Sourced by env tests after tests/lib.sh and setup_home.
 # Shims record "<name> <args>" in $TEST_HOME/calls.log and never touch the real system.
 # Knobs (exported before run_install): SHIM_UNAME (default x86_64), SHIM_INSTALLED (space list,
-# dpkg-query), SHIM_CURL_BODY/SHIM_CURL_MATCH (curl installer text, optional URL substring filter), SHIM_CURL_API_BODY (JSON for api.github.com URLs), SHIM_CURL_MAP (URL-regex<TAB>fixture-path file; unmapped URLs exit 22), SHIM_NO_UNIVERSE (1: apt-cache policy shows no universe), SHIM_FAIL (space list of shim names that exit 1), SHIM_LOGIN_SHELL (shell field of the getent shim, default /usr/bin/zsh).
+# dpkg-query), SHIM_CURL_BODY/SHIM_CURL_MATCH (curl installer text, optional URL substring filter), SHIM_CURL_API_BODY (JSON for api.github.com URLs), SHIM_CURL_MAP (URL-regex<TAB>fixture-path file; unmapped URLs exit 22), SHIM_NO_UNIVERSE (1: apt-cache policy shows no universe), SHIM_APT_BIG (1: apt-cache policy prints 400 KB after the universe line), SHIM_FAIL (space list of shim names that exit 1), SHIM_LOGIN_SHELL (shell field of the getent shim, default /usr/bin/zsh).
 
 setup_env_shims() {
   local name
@@ -57,7 +57,10 @@ case "$name" in
     if [ "\${1:-}" = "-m" ]; then echo "\${SHIM_UNAME:-x86_64}"; else exec /usr/bin/uname "\$@"; fi ;;
   apt-cache)
     # \`apt-cache policy\` lists the universe component unless SHIM_NO_UNIVERSE=1
-    [ "\${SHIM_NO_UNIVERSE:-}" = 1 ] || echo "        500 http://archive.ubuntu.com/ubuntu noble/universe amd64 Packages" ;;
+    [ "\${SHIM_NO_UNIVERSE:-}" = 1 ] || echo "        500 http://archive.ubuntu.com/ubuntu noble/universe amd64 Packages"
+    # SHIM_APT_BIG=1: 400 KB more output after the universe line, far above the 64 KiB pipe buffer, so it dies of
+    # SIGPIPE (141) like real apt-cache when the reader closes early; the shim's final exit 0 must not hide it
+    if [ "\${SHIM_APT_BIG:-}" = 1 ]; then head -c 400000 /dev/zero | tr '\\0' x; exit "\${PIPESTATUS[1]}"; fi ;;
   dpkg-query)
     for last in "\$@"; do :; done
     case " \${SHIM_INSTALLED:-} " in *" \$last "*) echo "install ok installed" ;; *) exit 1 ;; esac ;;
