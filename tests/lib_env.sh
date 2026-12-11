@@ -1,7 +1,7 @@
 # Env-component test helpers. Sourced by env tests after tests/lib.sh and setup_home.
 # Shims record "<name> <args>" in $TEST_HOME/calls.log and never touch the real system.
 # Knobs (exported before run_install): SHIM_UNAME (default x86_64), SHIM_INSTALLED (space list,
-# dpkg-query), SHIM_CURL_BODY/SHIM_CURL_MATCH (curl installer text, optional URL substring filter), SHIM_CURL_API_BODY (JSON for api.github.com URLs), SHIM_CURL_MAP (URL-regex<TAB>fixture-path file; unmapped URLs exit 22), SHIM_NO_UNIVERSE (1: apt-cache policy shows no universe), SHIM_APT_BIG (1: apt-cache policy prints 400 KB after the universe line), SHIM_FAIL (space list of shim names that exit 1), SHIM_LOGIN_SHELL (shell field of the getent shim, default /usr/bin/zsh).
+# dpkg-query), SHIM_CURL_BODY/SHIM_CURL_MATCH (curl installer text, optional URL substring filter), SHIM_CURL_API_BODY (JSON for api.github.com URLs), SHIM_CURL_MAP (URL-regex<TAB>fixture-path file; unmapped URLs exit 22), SHIM_NO_UNIVERSE (1: apt-cache policy shows no universe), SHIM_APT_UPGRADABLE (count of "upgradable from" lines printed by `apt list --upgradable`, default 0), SHIM_APT_BIG (1: apt-cache policy prints 400 KB after the universe line), SHIM_FAIL (space list of shim names that exit 1), SHIM_LOGIN_SHELL (shell field of the getent shim, default /usr/bin/zsh).
 
 setup_env_shims() {
   local name
@@ -9,7 +9,7 @@ setup_env_shims() {
   # Hermetic apt locations (the real /etc/apt is never read or written)
   export APT_SOURCES_DIR="$TEST_HOME/apt/sources.list.d" APT_KEYRINGS_DIR="$TEST_HOME/apt/keyrings"
   mkdir -p "$APT_SOURCES_DIR" "$APT_KEYRINGS_DIR"
-  for name in sudo apt-get apt-cache dpkg-query add-apt-repository curl git chsh getent uname usermod gpg; do
+  for name in sudo apt apt-get apt-cache dpkg-query add-apt-repository curl git chsh getent uname usermod gpg; do
     cat > "$TEST_HOME/bin/$name" <<SHIM
 #!/usr/bin/env bash
 echo "$name \$*" >> "$TEST_HOME/calls.log"
@@ -55,6 +55,10 @@ case "$name" in
     echo "user:x:1000:1000::/home/user:\${SHIM_LOGIN_SHELL:-/usr/bin/zsh}" ;;
   uname)
     if [ "\${1:-}" = "-m" ]; then echo "\${SHIM_UNAME:-x86_64}"; else exec /usr/bin/uname "\$@"; fi ;;
+  apt)
+    # \`apt list --upgradable\`: a header, then SHIM_APT_UPGRADABLE package lines
+    echo "Listing..."
+    n=0; while [ "\$n" -lt "\${SHIM_APT_UPGRADABLE:-0}" ]; do n=\$((n + 1)); echo "pkg\$n/noble-updates 2.0 amd64 [upgradable from: 1.0]"; done ;;
   apt-cache)
     # \`apt-cache policy\` lists the universe component unless SHIM_NO_UNIVERSE=1
     [ "\${SHIM_NO_UNIVERSE:-}" = 1 ] || echo "        500 http://archive.ubuntu.com/ubuntu noble/universe amd64 Packages"

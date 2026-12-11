@@ -51,6 +51,17 @@ env_sudo() {
   sudo "$@"
 }
 
+# Check mode: an installed step that defines <id>_outdated gets a detail line when a newer version exists.
+# Not counted and no effect on the exit code. A failing or "skip ..." _outdated prints nothing.
+env_step_outdated() {
+  local id="$1" out
+  [ "$2" = ok ] && declare -F "${id}_outdated" >/dev/null || return 0
+  out="$("${id}_outdated")" || return 0
+  out="${out%%$'\n'*}"
+  case "$out" in ""|skip|"skip "*) return 0 ;; esac
+  printf 'outdated: %s (%s)\n' "$id" "$out"
+}
+
 # Run one step. A step <id> defines:
 #   <id>_status  prints "ok|missing|drift|skipped" ("skipped" = not applicable on this machine: logged as
 #                "skipped: <id>" in a real run or dry-run, counted as skipped in check mode) optionally followed by a detail (first word = status,
@@ -66,6 +77,7 @@ env_step() {
   [ "$out" = "$status" ] || detail="${out#* }"
   if [ "$CHECK" = 1 ]; then
     report_status "$status" "$id" "$detail" || { FAILED=1; }
+    env_step_outdated "$id" "$status"
     return 0
   fi
   case "$status" in

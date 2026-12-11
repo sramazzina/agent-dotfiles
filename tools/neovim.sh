@@ -23,3 +23,11 @@ tool_neovim_status() {
 tool_neovim_apply() {
   "${NVIM_SCRIPT:-$REPO_ROOT/tools/install-nvim.sh}" -v "$NVIM_VERSION" --remove-apt
 }
+
+# Notice only: neovim stays pinned. Prints a line when upstream has a newer release than the pin.
+tool_neovim_notice() {
+  local latest
+  latest="$(gh_latest_tag neovim/neovim)" || return 0
+  version_newer "$NVIM_VERSION" "$latest" || return 0
+  printf 'neovim %s available, pinned %s\n' "$(version_normalize "$latest")" "$NVIM_VERSION"
+}
