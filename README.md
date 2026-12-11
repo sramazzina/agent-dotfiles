@@ -22,7 +22,7 @@ git clone https://github.com/sramazzina/dotfiles.git ~/.dotfiles
 ~/.dotfiles/install.sh
 ```
 
-The clone goes to `~/.dotfiles` on purpose. This path is the anchor: every project that enables the dev profile imports rules with `@~/.dotfiles/...` in its `CLAUDE.local.md`, and the hook path in `~/.claude/settings.json` points there. A clone in another location also works: the installer creates the anchor as a symlink to it.
+The clone goes to `~/.dotfiles` on purpose. This path is the anchor: every project that enables the dev profile imports rules with `@~/.dotfiles/...` in its `CLAUDE.local.md`, and the hook path in `~/.claude/settings.json` points there. A clone in another location also works: the installer creates the anchor as a symlink to it. If `~/.dotfiles` already exists and is not this clone (for example another dotfiles repo), the installer moves it to `~/.dotfiles-backups/<timestamp>/` and prints `backed-up:`. Move it away first if you want to keep it in place.
 
 During the run itself, `env` puts `~/.local/bin`, `~/.opencode/bin` and `~/.bun/bin` (and the bin directory of the nvm default Node) on `PATH`, so the tools it just installed are found by the later steps and by `agents`. For interactive use you still need a new login shell: the login shell is now zsh, and the repo `.zshrc` puts these directories on `PATH`. If the installer added you to the `docker` group, log out and in again.
 
@@ -84,13 +84,15 @@ Re-running is safe and quiet: a run on an aligned machine prints only `unchanged
 
 ### Migrate an existing machine to `~/.dotfiles`
 
-Run these three steps back to back:
+Run these steps back to back:
 
-1. `mv ~/.agent-dotfiles ~/.dotfiles`
-2. `~/.dotfiles/install.sh`: updates `~/.claude/CLAUDE.md`, the hook and the `~/.zshrc` link. The legacy drift line disappears.
-3. `~/.dotfiles/install.sh --enable-dev <project> --lang <lang>...` in each dev project. It rewrites `@~/.agent-dotfiles/` imports in `CLAUDE.local.md` to `@~/.dotfiles/`.
+0. `git -C ~/.agent-dotfiles pull`
+1. `~/.agent-dotfiles/install.sh`: transitional state. It creates the `~/.dotfiles` link to the clone, both paths work, and the legacy anchor is reported as drift.
+2. `~/.dotfiles/install.sh --enable-dev <project> --lang <lang>...` in each dev project. It rewrites `@~/.agent-dotfiles/` imports in `CLAUDE.local.md` to `@~/.dotfiles/` while both paths work, so project rules never stop loading.
+3. `rm ~/.dotfiles`, then `mv ~/.agent-dotfiles ~/.dotfiles`. The `~/.dotfiles` created in step 1 is a link to the clone, and `mv` fails while it exists. Check with `[ -L ~/.dotfiles ]` first.
+4. `~/.dotfiles/install.sh`: relinks `~/.claude/CLAUDE.md`, `~/.claude/profiles/dev.md`, the skills and `~/.zshrc` to the new real path. The legacy drift line disappears and `--check` shows `aligned`.
 
-Between step 1 and step 3 the imports of projects not yet rewritten do not load. Running the new `install.sh` before the `mv` is a safe transitional state: both paths work and the legacy anchor is reported as drift. The installer never moves, deletes or relinks `~/.agent-dotfiles`.
+There are two short gaps. After step 0 the pulled files import `@~/.dotfiles/...`, which does not exist until step 1. After step 3 the links point to the old path until step 4. In both gaps the global rules and the guard hook do not load. Run the steps back to back. Start a new Claude session only after step 4, and open a new login shell because `~/.zshrc` was relinked. The installer never moves, deletes or relinks `~/.agent-dotfiles` itself.
 
 ## Packages
 
@@ -200,8 +202,8 @@ Every action prints one line; in `--dry-run` each line is prefixed `DRY-RUN ` an
 | `linked:` / `unchanged:` | symlink created / already correct; `unchanged:` also covers settings and ignore entries |
 | `created:` / `appended:` | `--enable-dev`: `CLAUDE.local.md` created / import (or git exclude entry) appended |
 | `backed-up:` | existing file moved (or, for settings.json, copied) to the backup dir |
-| `changed: settings.<key>` / `seeded: settings.<key>` | enforced key changed / seeded key added; `changed: <item>` also marks an applied `env` step |
-| `mcp-added:` / `mcp-ok:` / `drift:` | server registered / matches manifest / differs (left alone) |
+| `changed: settings.<key>` / `seeded: settings.<key>` | enforced key changed / seeded key added; `changed: <item>` also marks an applied `env` step; `--enable-dev` prints `changed: <file> (legacy imports)` after rewriting old imports |
+| `mcp-added:` / `mcp-ok:` / `drift:` | server registered / matches manifest / differs (left alone); `drift: legacy anchor ~/.agent-dotfiles (migrate to ~/.dotfiles)` reports the old anchor |
 | `missing:` | prerequisite not found |
 | `stale:` | link into this clone whose source is gone (reported, never deleted) |
 | `skipped: <what>` | step not attempted (e.g. `skipped: mcp context7 (env CONTEXT7_API_KEY unset)`); `--enable-dev` may print `skipped: ignore (not a git repo)` and `skipped: dev-profile-check (run install.sh first)` |
@@ -295,7 +297,7 @@ Upgrade from the old layout: `install.sh` no longer links `rules/`, and never de
 
 ## Editing rules
 
-Edit the files in this repo and commit. Symlinks mean changes are live without re-running `install.sh`. Re-run it only after adding new skill files (new links) or changing `settings.fragment.json` or `mcp/servers.json`. For these agent-only edits run `./install.sh --only agents`: a default run also runs `env`. New language files need no re-run: projects import them by path.
+Edit the files in this repo and commit. Symlinks mean changes are live without re-running `install.sh`. Re-run it after a pull that changes paths (like the `~/.dotfiles` rename), after adding new skill files (new links) or changing `settings.fragment.json` or `mcp/servers.json`. For these agent-only edits run `./install.sh --only agents`: a default run also runs `env`. New language files need no re-run: projects import them by path.
 
 ## Never versioned
 
